@@ -6,10 +6,13 @@
 
 ## Docker image
 
-The root `Dockerfile` is a multi-stage build (`golang:1.26-alpine` →
+The root `Dockerfile` is a multi-stage build (`golang:1.27-alpine` →
 `gcr.io/distroless/static-debian12:nonroot`) producing a static binary
-(~15 MB image), `ENTRYPOINT ["/pdbr"]`, default command `serve`, version
-stamped with `--build-arg VERSION` (`-X main.version`):
+(~17 MB image), `ENTRYPOINT ["/pdbr"]`, default command `serve`, version
+stamped with `--build-arg VERSION` (`-X main.version`). On `amd64`, both the
+image and release archives are compiled with `GOAMD64=v3` (x86-64-v3: Intel
+Haswell / AMD Excavator or newer); pass `--build-arg GOAMD64=v1` when building
+for older x86-64 hardware:
 
 ```console
 $ make docker-build                     # → pdbr:<git describe>, pdbr:dev on an untagged tree
@@ -210,6 +213,39 @@ horizontally behind the proxy and raise `max_conns` in step with the
 database's connection budget (or put a pooler in front of the database).
 The OpenAPI document and the router table are built once per catalog and
 shared read-only across requests.
+
+- **`GOMAXPROCS` and container CPU limits.** In containers with a cgroup CPU
+  quota (Kubernetes `limits.cpu`, Docker `--cpus`), Go 1.25+ sets `GOMAXPROCS`
+  to match the quota automatically. On high-core bare-metal hosts or containers
+  without a CPU limit, leaving `GOMAXPROCS` unconstrained wastes CPU on Go
+  scheduler spinning and can reduce throughput; set `GOMAXPROCS` to the
+  concurrency budget each instance should occupy (typically 2–8, scaling
+  horizontally).
+- **CPU architecture (`GOAMD64`).** Prebuilt `amd64` release binaries and
+  container images target `GOAMD64=v3` (AVX2, BMI1/2, FMA, LZCNT — 2013+
+  x86-64 CPUs). Override with `make build GOAMD64=v1` or
+  `docker build --build-arg GOAMD64=v1` when targeting older x86-64 hardware.
+- **Profile-Guided Optimization (PGO).** Because live DB-backed REST traffic
+  spends much of its CPU in socket I/O, `pgx` and GC, a generic profile does
+  not help every workload equally and can slightly regress unrelated routes.
+  If your deployment is CPU-bound on request parsing/compilation, build with a
+  profile captured from your own steady-state traffic:
+  1. Embed `pdbr.New(cfg).Serve(ctx)` with `net/http/pprof` on a private
+     loopback port (the stock binary intentionally omits `/debug/pprof`).
+  2. Warm up under representative traffic and realistic `GOMAXPROCS`, then
+     capture a steady-state profile (`curl -o default.pgo
+     'http://127.0.0.1:<pprof-port>/debug/pprof/profile?seconds=30'`),
+     avoiding startup introspection noise.
+  3. Rebuild with `-pgo=default.pgo` (or place `default.pgo` in `cmd/pdbr/` so
+     `go build` picks it up automatically):
+     ```console
+     $ CGO_ENABLED=0 GOAMD64=v3 go build -trimpath -pgo=default.pgo \
+         -ldflags="-s -w" -o bin/pdbr ./cmd/pdbr
+     ```
+  Do **not** combine `-pgo` with `-gcflags=all=-l=4`: stacking aggressive global
+  inlining on top of PGO's hot-path budget causes over-inlining and regresses
+  handler latency. Always benchmark the PGO binary against a baseline build on
+  your target workload.
 
 ## Releasing
 

@@ -334,7 +334,7 @@ These shipped features are outside the 1.0 compatibility promise: they may chang
 
 ## Ops & delivery
 
-- [x] Multi-stage Dockerfile (`golang:1.26-alpine` → distroless nonroot, `ENTRYPOINT ["/pdbr"] CMD ["serve"]`) (parity)
+- [x] Multi-stage Dockerfile (`golang:1.27-alpine` → distroless nonroot, `ENTRYPOINT ["/pdbr"] CMD ["serve"]`) (parity)
 - [x] Compose dev stack (`postgis/postgis:18-3.7` + fixture + watch mode, no host ports, gitignored `compose.override.yaml`) and `compose.test.yaml` (parity)
 - [x] Makefile: `build dev test test-e2e bench fuzz lint example-config release docker-build docker-push compose-up compose-down` (parity)
 - [x] CI: `lint-test` (golangci-lint + `-race` unit/golden), `e2e` (postgis service + fixture), `docker` (parity)

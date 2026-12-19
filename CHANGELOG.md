@@ -12,6 +12,24 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-19
+
+### Changed
+
+- CI, release workflows and the Docker image (`golang:1.27-alpine`) now build
+  with Go 1.27 (`encoding/json/v2` and size-specialized malloc enabled by
+  default; `go.mod` remains at Go 1.26 for library embedders).
+- Prebuilt `amd64` release binaries, Docker images and `make build` now compile
+  with `CGO_ENABLED=0` and `GOAMD64=v3` (x86-64-v3: AVX2/BMI2/FMA, Intel
+  Haswell / AMD Excavator or newer). Override with `GOAMD64=v1` (`make build
+  GOAMD64=v1` or `docker build --build-arg GOAMD64=v1`) for older x86-64 hosts.
+
+### Documentation
+
+- `docs/deployment.md` and `docs/compatibility.md`: document `GOMAXPROCS`
+  sizing, steady-state Profile-Guided Optimization (PGO) builds and the
+  `GOAMD64=v3` CPU requirement.
+
 ## [1.0.0] - 2026-11-24
 
 First stable release. No changes since 1.0.0-rc.2; see the 1.0.0-rc.1 and 1.0.0-rc.2 entries below and docs/upgrading.md for the changes from 0.x.
@@ -525,7 +543,13 @@ This release reshapes the configuration ahead of 1.0. See `docs/upgrading.md` ("
 ### New Contributors
 * @archlemon made their first contribution in https://github.com/suprbdev/pdbr/pull/1
 
-[Unreleased]: https://github.com/suprbdev/pdbr/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/suprbdev/pdbr/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/suprbdev/pdbr/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/suprbdev/pdbr/compare/v1.0.0-rc.2...v1.0.0
+[1.0.0-rc.2]: https://github.com/suprbdev/pdbr/compare/v1.0.0-rc.1...v1.0.0-rc.2
+[1.0.0-rc.1]: https://github.com/suprbdev/pdbr/compare/v0.20.0...v1.0.0-rc.1
+[0.20.0]: https://github.com/suprbdev/pdbr/compare/v0.19.0...v0.20.0
+[0.19.0]: https://github.com/suprbdev/pdbr/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/suprbdev/pdbr/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/suprbdev/pdbr/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/suprbdev/pdbr/compare/v0.15.0...v0.16.0
