@@ -19,6 +19,12 @@ import (
 // 100-argument limit; wider selections splice the chunks' text together.
 const jsonBuildObjectChunk = 40 // pairs (80 args)
 
+// evalOnce ends a subquery that names an expression for several references.
+// PostgreSQL otherwise pulls the subquery up and copies the expression to
+// each of them; it never pulls up a subquery with an OFFSET, and drops the
+// zero one from the plan.
+const evalOnce = " OFFSET 0"
+
 // pairList collects the members of a response object in order. Two
 // members answering under the same key are a user error unless they are
 // the same expression (a column selected twice, or named again after *):
@@ -544,12 +550,12 @@ func (s *stmt) computedJSON(c *api.Computed, node *plan.Node, args map[string]an
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(SELECT %s FROM (SELECT %s AS v) %s)", v, call, sub), nil
+		return fmt.Sprintf("(SELECT %s FROM (SELECT %s AS v%s) %s)", v, call, evalOnce, sub), nil
 	}
 	if ret.IsArray {
 		if postgis.IsSpatial(ret.PGType) {
 			sub := s.alias("a")
-			return fmt.Sprintf("(SELECT %s FROM (SELECT %s AS v) %s)", s.spatialArrayJSON(sub+".v"), call, sub), nil
+			return fmt.Sprintf("(SELECT %s FROM (SELECT %s AS v%s) %s)", s.spatialArrayJSON(sub+".v"), call, evalOnce, sub), nil
 		}
 		return "to_json(" + call + ")", nil
 	}

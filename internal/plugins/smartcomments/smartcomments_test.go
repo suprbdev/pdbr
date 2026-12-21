@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -114,6 +115,18 @@ func TestPluginIdentity(t *testing.T) {
 	}
 	if got := strings.Join(plugin.Hooks(p), ","); got != "catalog,inflection,api" {
 		t.Fatalf("hooks = %s", got)
+	}
+}
+
+func TestCompositeForeignKeyWarns(t *testing.T) {
+	built := build(t, func(c *introspect.Catalog) {
+		c.Composites = append(c.Composites, &introspect.Composite{
+			Schema: "public", Name: "post_match", Comment: "@foreignKey (post_id) references posts (id)",
+			Fields: []*introspect.Column{{Name: "post_id", Position: 1, PGType: "int4", TypeSchema: "pg_catalog", BaseTypeSchema: "pg_catalog"}},
+		})
+	})
+	if !slices.ContainsFunc(built.Warnings, func(w string) bool { return strings.Contains(w, "@foreignKey on a composite type") }) {
+		t.Errorf("warnings = %v", built.Warnings)
 	}
 }
 

@@ -16,7 +16,9 @@ package advancedfilters
 
 import (
 	"context"
+	"slices"
 
+	"github.com/suprbdev/pdbcore/introspect"
 	"github.com/suprbdev/pdbcore/smarttags"
 
 	"github.com/suprbdev/pdbr/internal/api"
@@ -90,7 +92,42 @@ func (p *Plugin) TransformAPI(_ context.Context, b *api.Builder) error {
 			c.Orderable = c.Orderable && computed && !skipOrder && !setOf
 		}
 	}
+	if computed {
+		warnUnexposed(b)
+	}
 	return nil
+}
+
+// warnUnexposed logs the functions tagged to opt in (@filterable, @sortable
+// or their @behavior spellings) that cannot be filtered or ordered by.
+func warnUnexposed(b *api.Builder) {
+	for _, f := range b.Catalog.Functions {
+		if tags, _ := smarttags.Parse(f.Comment); !tags.Filterable() && !tags.Sortable() {
+			continue
+		}
+		if reason := notComparable(b, f); reason != "" {
+			b.Warn("advanced_filters: function tagged for filtering or ordering is not exposed: "+reason,
+				"function", f.Schema+"."+f.Name)
+		}
+	}
+}
+
+// notComparable says why f cannot be filtered or ordered by as a computed
+// column, or "" when it can.
+func notComparable(b *api.Builder, f *introspect.Function) string {
+	switch {
+	case len(f.Args) == 0 || b.Resource(f.Args[0].TypeSchema, f.Args[0].PGType) == nil:
+		return "its first argument is not a row of an exposed table"
+	case f.Volatility == introspect.VolatilityVolatile:
+		return "it is volatile"
+	case f.ReturnType == "void":
+		return "it returns nothing"
+	case f.ReturnsSet:
+		return "it returns a set"
+	case slices.ContainsFunc(f.Args[1:], func(a introspect.FuncArg) bool { return !a.HasDefault }):
+		return "an argument after the row has no default"
+	}
+	return ""
 }
 
 // omits reports which halves a comment removes: a bare @omit or the

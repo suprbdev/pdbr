@@ -107,6 +107,12 @@ func (p *Plugin) TransformAPI(_ context.Context, b *api.Builder) error {
 		p.applyConstraintTags(b, r)
 		p.applyComputedTags(r)
 	}
+	for _, ct := range b.Catalog.Composites {
+		if len(ct.ForeignKeys) > 0 {
+			b.Warn("smart_comments: @foreignKey on a composite type has no effect: values of the type cannot be embedded from",
+				"type", ct.Schema+"."+ct.Name)
+		}
+	}
 	for _, key := range sortedKeys(b.RPCs) {
 		rpc := b.RPCs[key]
 		if tags := p.Index().Function(rpc.Function.Schema, rpc.Function.Name); tags.Has("deprecated") {
