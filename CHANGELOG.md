@@ -12,6 +12,8 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
 ### Added
 
 - `@behavior +filterBy` and `+orderBy` (PostGraphile V5) opt a foreign key or
