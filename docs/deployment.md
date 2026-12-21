@@ -205,6 +205,9 @@ The same as flags: `pdbr serve --schema.cache_path /etc/pdbr/schema.cache
 
 ## Resource sizing
 
+`pdbr tune` suggests values for the settings below from the container, the
+configuration and the database, for a goal ([cli.md](cli.md#pdbr-tune)).
+
 pdbr does no row marshaling in Go — PostgreSQL builds the response JSON and
 Go streams one `jsonb` value (or encodes it as CSV) — so memory per request is
 roughly the response size plus a small constant, and CPU is dominated by

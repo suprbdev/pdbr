@@ -6,6 +6,7 @@ pdbr request METHOD PATH [flags]          one-off request, body to stdout
 pdbr schema dump|check|print              schema cache + OpenAPI tools
 pdbr config init|validate|example         configuration tools
 pdbr plugins list                         registered plugins + hooks
+pdbr tune [--goal G] [--db-cpus N] [--replicas N]   suggested server settings
 pdbr completion bash|zsh|fish|powershell  shell completion script
 pdbr --version                            print the version
 ```
@@ -182,6 +183,56 @@ Format: `%-20s priority=%-4d %-8s hooks: %s` — name, priority, `enabled` /
 connection role without credentials like `pdbr request`, so it needs no JWT
 secret; an invalid configuration otherwise (an unknown name in
 `plugins.disabled`, an unknown key) is reported. See [plugins.md](plugins.md).
+
+## pdbr tune
+
+Suggests values for the settings that depend on where pdbr runs and what it
+is for, each with its current value, the reason and whether it rests on
+something detected, given or assumed. It reads the configuration as `serve`
+does, the CPU quota and memory limit of the container, `GOMAXPROCS`, `GOGC`
+and `GOMEMLIMIT`, and from the database its version, `max_connections`, the
+reserved connections, the login role's connection limit, the connections in
+use, `shared_buffers`, `work_mem`, `max_parallel_workers_per_gather` and `jit`.
+It writes no file and changes nothing in the database.
+
+Run it where the server runs, so that it sees the same limits:
+
+```console
+$ docker exec pdbr pdbr tune --goal throughput --db-cpus 8 --replicas 2
+$ kubectl exec deploy/pdbr -- pdbr tune --db-cpus 8 --replicas 3 --format json
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--goal` | `balanced` | `balanced`: good speed with room to spare on the database; `throughput`: most requests per second, using more memory and connections; `latency`: fast single requests; `small`: least memory and fewest connections |
+| `--db-cpus` | not given | CPU cores (vCPUs) of the database server, which PostgreSQL does not report over SQL. Without it the pool keeps its size unless the database's limits call for a smaller one |
+| `--replicas` | 1 (assumed) | pdbr instances sharing the database |
+| `--format` | `text` | `text`, or `json` for scripts |
+
+It covers `database.max_conns`, `GOMAXPROCS`, `GOGC`, `GOMEMLIMIT` and `jit`.
+The text output ends with the changes as a config snippet, environment
+variables, and runtime parameters to add to the query string of
+`database.url` (`?jit=off`), followed by warnings, for example a pool that
+exceeds `max_connections` across the replicas.
+
+The rules are estimates:
+
+- The pool gets one connection per database CPU across all instances for
+  `balanced`, 2 for `throughput`, 1.5 for `latency` and 0.5 for `small`, at
+  least 2 per instance. It stays within `max_connections` less the reserved
+  connections, those of other roles and a tenth (at least 3) for
+  administration, shared by the instances and one more during a rolling
+  update, and within the login role's connection limit.
+- `GOMAXPROCS`: what the runtime and `serve` choose under a CPU quota;
+  without one at most 8, and 2 for `small`.
+- `GOGC` and `GOMEMLIMIT`: what `serve` sets under a memory limit of 128 MiB
+  or more, `GOGC=100` for `small`.
+- `jit`: off, as JIT compilation adds tens of milliseconds to short queries.
+
+Check the result under real traffic with the pool metrics
+(`pdbr_db_pool_empty_acquire_wait_seconds_total`, see
+[deployment.md](deployment.md#resource-sizing)). Programs that embed pdbr
+call `App.Tune`, which returns the same report (`pdbcore/tune`).
 
 ## Shell completions
 

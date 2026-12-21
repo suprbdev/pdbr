@@ -304,13 +304,14 @@ These shipped features are outside the 1.0 compatibility promise: they may chang
 
 ## CLI & config
 
-- [x] `pdbr serve|request|schema|config|plugins|completion` subcommands, `--version` (parity)
+- [x] `pdbr serve|request|schema|config|plugins|tune|completion` subcommands, `--version` (parity)
 - [x] `pdbr request METHOD PATH [--body @file|-|'{json}'] [--header 'K: V']… [--print-sql] [--accept text/csv] [-i]`; base_path optional in PATH; exit `0` 2xx/3xx, `1` transport/config, `2` 4xx/5xx (parity)
 - [x] `--print-sql` prints golden-format SQL without executing; works with `--schema.cache_path` and no DB (parity)
 - [x] Config layering: flags > env (`PDBR_*`, `__` escapes underscores) > YAML > defaults (parity)
 - [x] `pdbr config example` — annotated reference generated from struct tags (committed at `examples/pdbr.example.yaml`, can't drift) (parity)
 - [x] `pdbr config init|validate` (parity)
 - [x] `pdbr plugins list` with hook surfaces (parity)
+- [x] `pdbr tune`: suggested pool size, `GOMAXPROCS`, `GOGC`, `GOMEMLIMIT` and `jit` for a goal, from the container, the configuration and the database — see [CLI](cli.md#pdbr-tune) (parity)
 - [x] `pdbr schema print [--yaml]` (OpenAPI) (new)
 - [x] Shell completions (`bash|zsh|fish|powershell`, fixed-vocabulary flag values) (parity)
 - [x] Validation: pdbq's 16 checks minus dropped keys, plus `server.base_path` shape and `limits.max_depth ≥ 1` (parity)

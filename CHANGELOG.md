@@ -18,6 +18,12 @@ becomes the release notes of the next tag.
   reserved connections and the login role's connection limit, and warns when
   the pool is larger than they allow.
 - `docs/deployment.md`: how to size `database.max_conns`.
+- `pdbr tune` suggests `database.max_conns`, `GOMAXPROCS`, `GOGC`, `GOMEMLIMIT`
+  and `jit` for a goal (`balanced`, `throughput`, `latency` or `small`) from the
+  container's limits, the configuration, the database's connection limits and
+  the given `--db-cpus` and `--replicas`, each with its reason; `--format json`
+  for scripts. It changes nothing. `App.Tune` returns the same report. See
+  [CLI](docs/cli.md#pdbr-tune).
 
 ## [1.6.0] - 2026-12-21
 
