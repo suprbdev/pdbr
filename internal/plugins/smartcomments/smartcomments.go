@@ -119,8 +119,12 @@ func (p *Plugin) TransformAPI(_ context.Context, b *api.Builder) error {
 		if name == "" {
 			name = p.Index().Enum(e.Enum.Schema, e.Enum.Name).First("name")
 		}
-		if name != "" {
-			b.RenameEnum(e, name)
+		if name == "" {
+			continue
+		}
+		b.RenameEnum(e, name)
+		if r := b.Resource(e.Enum.Schema, e.Enum.Name); r != nil && r.Path == e.Name {
+			b.RenameEnum(e, name+api.EnumTableSuffix)
 		}
 	}
 	return nil
