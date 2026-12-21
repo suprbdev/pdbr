@@ -50,7 +50,8 @@ var ops = map[string]opSpec{
 	"isdistinct": {op: plan.OpIsDistinct},
 	"like":       {op: plan.OpLike}, "ilike": {op: plan.OpILike},
 	"match": {op: plan.OpMatch}, "imatch": {op: plan.OpIMatch},
-	"sw": {op: plan.OpSw}, "ew": {op: plan.OpEw},
+	"sw": {op: plan.OpSw}, "ew": {op: plan.OpEw}, "co": {op: plan.OpCo},
+	"isw": {op: plan.OpISw}, "iew": {op: plan.OpIEw}, "ico": {op: plan.OpICo}, "ieq": {op: plan.OpIEq},
 	"cs": {op: plan.OpCs}, "cd": {op: plan.OpCd}, "ov": {op: plan.OpOv},
 	"hk": {op: plan.OpHk}, "jpe": {op: plan.OpJpe}, "jpm": {op: plan.OpJpm},
 	"st_intersects":             {op: plan.OpStIntersects, spatial: true},
@@ -440,7 +441,8 @@ func (p *parser) coerceOperand(t colType, key string, o operand) (any, error) {
 			out[i] = v
 		}
 		return out, nil
-	case plan.OpLike, plan.OpILike, plan.OpSw, plan.OpEw, plan.OpMatch, plan.OpIMatch:
+	case plan.OpLike, plan.OpILike, plan.OpMatch, plan.OpIMatch,
+		plan.OpSw, plan.OpEw, plan.OpCo, plan.OpISw, plan.OpIEw, plan.OpICo, plan.OpIEq:
 		if t.kind != kindText || t.isArray {
 			return nil, errf(CodeInvalidFilter, "operator %q requires a text column, %q is %s", o.op, key, t.name())
 		}

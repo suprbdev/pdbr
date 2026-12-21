@@ -10797,7 +10797,7 @@
       "query.email": {
         "name": "email",
         "in": "query",
-        "description": "Filter: email=<op>.<value> (text). Ops: eq, neq, gt, gte, lt, lte, in, is, isdistinct, like, ilike, sw, ew, match, imatch. Prefix not. to negate (email=not.eq.<value>). Modifiers: eq, gt, gte, lt, lte, like, ilike, match, imatch also take (any) or (all) with a {a,b} list (email=eq(any).{a,b}).",
+        "description": "Filter: email=<op>.<value> (text). Ops: eq, neq, gt, gte, lt, lte, in, is, isdistinct, like, ilike, sw, ew, co, isw, iew, ico, ieq, match, imatch. Prefix not. to negate (email=not.eq.<value>). Modifiers: eq, gt, gte, lt, lte, like, ilike, match, imatch also take (any) or (all) with a {a,b} list (email=eq(any).{a,b}).",
         "schema": {
           "type": "string"
         },
@@ -10815,6 +10815,11 @@
           "ilike",
           "sw",
           "ew",
+          "co",
+          "isw",
+          "iew",
+          "ico",
+          "ieq",
           "match",
           "imatch"
         ]
@@ -11217,7 +11222,7 @@
       "query.title": {
         "name": "title",
         "in": "query",
-        "description": "Filter: title=<op>.<value> (text). Ops: eq, neq, gt, gte, lt, lte, in, is, isdistinct, like, ilike, sw, ew, match, imatch. Prefix not. to negate (title=not.eq.<value>). Modifiers: eq, gt, gte, lt, lte, like, ilike, match, imatch also take (any) or (all) with a {a,b} list (title=eq(any).{a,b}).",
+        "description": "Filter: title=<op>.<value> (text). Ops: eq, neq, gt, gte, lt, lte, in, is, isdistinct, like, ilike, sw, ew, co, isw, iew, ico, ieq, match, imatch. Prefix not. to negate (title=not.eq.<value>). Modifiers: eq, gt, gte, lt, lte, like, ilike, match, imatch also take (any) or (all) with a {a,b} list (title=eq(any).{a,b}).",
         "schema": {
           "type": "string"
         },
@@ -11235,6 +11240,11 @@
           "ilike",
           "sw",
           "ew",
+          "co",
+          "isw",
+          "iew",
+          "ico",
+          "ieq",
           "match",
           "imatch"
         ]

@@ -56,6 +56,11 @@ func FuzzFilter(f *testing.F) {
 			cond(email, plan.OpLike, e),
 			cond(email, plan.OpSw, e),
 			cond(email, plan.OpEw, tag),
+			cond(email, plan.OpCo, e),
+			cond(email, plan.OpISw, tag),
+			cond(email, plan.OpIEw, e),
+			cond(email, plan.OpICo, tag),
+			cond(email, plan.OpIEq, e),
 			plan.Or{Terms: []plan.Expr{
 				cond(id, plan.OpGt, n),
 				cond(tags, plan.OpCs, []any{tag}),

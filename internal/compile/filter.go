@@ -269,6 +269,13 @@ func (s *stmt) opSQL(col *introspect.Column, ref string, c *plan.Cond) (string, 
 		}
 		return " LIKE " + ph
 	}
+	ipattern := func(ph string) string {
+		if owned {
+			return cmp("~~*") + s.ownerParam(owner, ph)
+		}
+		return " ILIKE " + ph
+	}
+	escaped := func() string { return s.param(escapeLike(stringOf(c.Value))) }
 	if c.Mod != "" {
 		return s.modSQL(col, ref, c, cmp, owned)
 	}
@@ -303,18 +310,28 @@ func (s *stmt) opSQL(col *introspect.Column, ref string, c *plan.Cond) (string, 
 	case plan.OpLike:
 		return negate(ref+pattern(s.param(likePattern(c.Value))), c.Negate), nil
 	case plan.OpILike:
-		if owned {
-			return negate(ref+cmp("~~*")+s.ownerParam(owner, s.param(likePattern(c.Value))), c.Negate), nil
-		}
-		return negate(ref+" ILIKE "+s.param(likePattern(c.Value)), c.Negate), nil
+		return negate(ref+ipattern(s.param(likePattern(c.Value))), c.Negate), nil
 	case plan.OpMatch:
 		return negate(ref+cmp("~")+value(), c.Negate), nil
 	case plan.OpIMatch:
 		return negate(ref+cmp("~*")+value(), c.Negate), nil
 	case plan.OpSw:
-		return negate(ref+pattern(s.param(escapeLike(stringOf(c.Value)))+" || '%'"), c.Negate), nil
+		return negate(ref+pattern(escaped()+" || '%'"), c.Negate), nil
 	case plan.OpEw:
-		return negate(ref+pattern("'%' || "+s.param(escapeLike(stringOf(c.Value)))), c.Negate), nil
+		return negate(ref+pattern("'%' || "+escaped()), c.Negate), nil
+	case plan.OpCo:
+		return negate(ref+pattern("'%' || "+escaped()+" || '%'"), c.Negate), nil
+	case plan.OpISw:
+		return negate(ref+ipattern(escaped()+" || '%'"), c.Negate), nil
+	case plan.OpIEw:
+		return negate(ref+ipattern("'%' || "+escaped()), c.Negate), nil
+	case plan.OpICo:
+		return negate(ref+ipattern("'%' || "+escaped()+" || '%'"), c.Negate), nil
+	case plan.OpIEq:
+		if owned {
+			return negate(ref+cmp("=")+value(), c.Negate), nil
+		}
+		return negate("lower("+ref+") = lower("+s.param(stringOf(c.Value))+"::text)", c.Negate), nil
 	case plan.OpCs:
 		if isJSON(col) {
 			return negate(ref+" @> "+s.jsonParam(c.Value)+"::jsonb", c.Negate), nil

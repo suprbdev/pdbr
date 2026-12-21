@@ -226,7 +226,7 @@ func TestOpenAPISurface(t *testing.T) {
 	if params["header:Accept"] == nil {
 		t.Error("Accept header param missing (server.csv on)")
 	}
-	if ops, _ := params["query:email"]["x-pdbr-filter-ops"].([]any); len(ops) != 15 || ops[8] != "isdistinct" || ops[9] != "like" || ops[14] != "imatch" {
+	if ops, _ := params["query:email"]["x-pdbr-filter-ops"].([]any); len(ops) != 20 || ops[8] != "isdistinct" || ops[9] != "like" || ops[19] != "imatch" {
 		t.Errorf("email ops = %v", ops)
 	}
 	desc, _ := list["description"].(string)

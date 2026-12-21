@@ -17,7 +17,7 @@
 //     Fields/Embeds. Embed.Alias / Node.Alias carry the response key.
 //   - Filter is nil, a single Expr, or a top-level And in query-string
 //     order; embed filters live on Embed.Filter. Values are typed per
-//     plan.Cond's documentation (like/ilike/sw/ew keep the raw operand).
+//     plan.Cond's documentation (the text operators keep the raw operand).
 //   - Page.Limit is always resolved (request and every embed).
 //   - Key.Values and Page.After/Before hold PK-typed Go values (int64,
 //     string, bool, float64, ...), positional to the constraint columns.
