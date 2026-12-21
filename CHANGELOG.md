@@ -12,6 +12,17 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Changed
+
+- `pdbr serve` in a container with a memory limit of 128 MiB or more sets
+  `GOMEMLIMIT` to that limit less the larger of 20% and 64 MiB, and `GOGC` to 400,
+  and logs so: garbage collection takes less CPU, and the process uses more
+  memory within the limit. The `GOMEMLIMIT` and `GOGC` environment variables win.
+  See [Resource sizing](docs/deployment.md#resource-sizing).
+- Schema caches from earlier versions are rejected (catalog format 12);
+  regenerate them with `pdbr schema dump`. The format is the one pdbq reads since
+  its v1.5.0, so the two can share a cache again.
+
 ## [1.5.0] - 2026-12-21
 
 ### Added
