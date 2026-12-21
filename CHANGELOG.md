@@ -21,7 +21,7 @@ becomes the release notes of the next tag.
   See [Resource sizing](docs/deployment.md#resource-sizing).
 - Schema caches from earlier versions are rejected (catalog format 12);
   regenerate them with `pdbr schema dump`. The format is the one pdbq reads since
-  its v1.5.0, so the two can share a cache again.
+  its v1.4.0, so the two can share a cache again.
 
 ## [1.5.0] - 2026-12-21
 
