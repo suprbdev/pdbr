@@ -52,6 +52,10 @@ type App struct {
 
 	pool *pgxpool.Pool
 
+	authn     *auth.Authenticator
+	authnErr  error
+	authnOnce sync.Once
+
 	metrics    *metrics.Metrics
 	metricsErr error
 	instr      instruments
@@ -528,9 +532,7 @@ func (a *App) startupWarnings() {
 	}
 }
 
-// authenticator builds the request authenticator from the auth and roles
-// sections; an unreadable secret file or an incomplete mode is an error.
-func (a *App) authenticator() (*auth.Authenticator, error) {
+func (a *App) newAuthenticator() (*auth.Authenticator, error) {
 	cfg, err := confx.AuthConfig(a.Config.Auth, a.Config.Roles)
 	if err != nil {
 		return nil, err

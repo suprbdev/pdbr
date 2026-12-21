@@ -325,6 +325,7 @@ These shipped features are outside the 1.0 compatibility promise: they may chang
 - [x] `RequestHook` — before/after request, context + tx control (parity)
 - [x] Enable/disable/configure per plugin via `plugins.*` config (parity)
 - [x] Library embedding: `pdbr.New(cfg, pdbr.WithPlugins(...), pdbr.WithLogger(...))`, `App.Handler(ctx)` (parity)
+- [x] Custom routes next to the API: `App.Authenticate` and `App.RunAs` — see [Embedding](plugins.md#embedding-custom-routes-next-to-the-api) (parity)
 - [x] Collision detection with warnings at API build (parity)
 - [x] Built-in: `smart_comments` (50) — catalog via pdbcore + inflection + APIHook (route/method/param removal, deprecation, description stripping) — see [smart-comments.md](smart-comments.md) (parity)
 - [x] Built-in: `advanced_filters` (150) — relation filters/existence, related order, computed filter/order; settings `relations`, `computed`, `relation_order`, `relations_opt_in`, `computed_opt_in`; `@omit filter|order` / `@filterable` read from the catalog (parity)

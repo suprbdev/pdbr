@@ -15,7 +15,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -28,7 +27,6 @@ import (
 	"github.com/suprbdev/pdbcore/confx"
 	"github.com/suprbdev/pdbcore/httpx"
 	"github.com/suprbdev/pdbcore/metrics"
-	"github.com/suprbdev/pdbcore/pgexec"
 
 	"github.com/suprbdev/pdbr/internal/api"
 	"github.com/suprbdev/pdbr/internal/config"
@@ -387,48 +385,18 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 	rt.Handler.ServeRoute(w, r, m)
 }
 
-// Identity is the authenticated request identity the router stores in the
-// request context for the exec layer.
-type Identity struct {
-	Claims map[string]any
-	Role   string
-}
-
-type identityKey struct{}
-
-// IdentityFrom returns the request identity set by the auth middleware.
-func IdentityFrom(ctx context.Context) Identity {
-	id, _ := ctx.Value(identityKey{}).(Identity)
-	return id
-}
-
 func (s *Server) withAuth(next http.Handler) http.Handler {
 	if s.auth == nil {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		httpx.AddVary(w.Header(), "Accept")
-		claims, role, err := s.auth.Authenticate(r)
+		id, err := Authenticate(s.auth, r)
 		if err != nil {
-			status, code := http.StatusUnauthorized, CodeInvalidToken
-			switch {
-			case errors.Is(err, auth.ErrRoleNotAllowed):
-				status, code = http.StatusForbidden, CodeRoleNotAllowed
-			case errors.Is(err, auth.ErrAuthRequired):
-				code = CodeAuthRequired
-			}
-			if c := auth.Challenge(err); c != "" {
-				w.Header().Set("WWW-Authenticate", c)
-			}
-			WriteProblem(w, r, status, code, err.Error())
+			WriteAuthError(w, r, err)
 			return
 		}
-		if role != "" && !pgexec.ValidRole(role) {
-			w.Header().Set("WWW-Authenticate", auth.Challenge(auth.ErrRoleNotAllowed))
-			WriteProblem(w, r, http.StatusForbidden, CodeRoleNotAllowed, fmt.Sprintf("role %q is not allowed", role))
-			return
-		}
-		ctx := context.WithValue(r.Context(), identityKey{}, Identity{Claims: claims, Role: role})
+		ctx := context.WithValue(r.Context(), identityKey{}, id)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

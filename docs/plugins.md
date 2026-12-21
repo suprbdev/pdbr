@@ -452,6 +452,48 @@ function of request shape; values travel only as parameters. `FuzzFilter` and
 `FuzzSpatial` cover the core compiler; a plugin that renders SQL should ship
 the equivalent test.
 
+## Embedding: custom routes next to the API
+
+A route of your own can share the API's authentication and row-level
+security:
+
+```go
+api, err := app.Handler(ctx)
+if err != nil {
+	return err
+}
+mux := http.NewServeMux()
+mux.Handle("/", api)
+mux.HandleFunc("GET /item-count", func(w http.ResponseWriter, r *http.Request) {
+	id, err := app.Authenticate(r)
+	if err != nil {
+		pdbr.WriteAuthError(w, r, err)
+		return
+	}
+	var n int
+	err = app.RunAs(r.Context(), id, func(q pdbr.Querier) error {
+		return q.QueryRow(r.Context(), `SELECT count(*) FROM item`).Scan(&n)
+	})
+	…
+})
+```
+
+- **`Authenticate(r)`** applies the rules of the API and returns the
+  request's `Identity`: its claims and role. A refusal is a
+  `*pdbr.AuthError` with the HTTP status, the problem code and the
+  `WWW-Authenticate` challenge; `WriteAuthError` answers with it as the API
+  does.
+- **`RunAs(ctx, id, fn)`** calls `fn` in a transaction with the identity's
+  role and claims. `fn` may run again after a serialization failure.
+  `App.Pool` runs as the connection role instead, which usually bypasses
+  row-level security. `RunAs` returns `pdbr.ErrNotConnected` before
+  `Handler`, `Serve` or `Connect`.
+- An `Identity` can also be written by hand (`pdbr.Identity{Role:
+  "worker"}`); `roles.allowed` is not checked then, and with `roles.switch`
+  on, one without a role is refused with `pdbr.ErrNoRole`.
+- To run an API request from a route, call the handler `App.Handler`
+  returned: it always serves the current schema.
+
 ## Related
 
 - [rls.md](rls.md) — what `Operation.Claims`/`Role` mean and how they reach PostgreSQL.
