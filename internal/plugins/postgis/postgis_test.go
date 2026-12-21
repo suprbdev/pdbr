@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -341,6 +342,34 @@ func TestDisabledAndNoSpatial(t *testing.T) {
 	}
 	if surfaceOf(b.Surface) != (spatialSurface{}) {
 		t.Errorf("surface set without spatial columns: %+v", b.Surface)
+	}
+}
+
+func TestComputedSpatialColumnOnly(t *testing.T) {
+	for _, pgType := range []string{"geometry", "geography"} {
+		cat := testutil.FixtureCatalog()
+		places := placesTable(cat)
+		places.Columns = slices.DeleteFunc(places.Columns, func(c *introspect.Column) bool { return corepostgis.IsSpatial(c.PGType) })
+		cat.Functions = append(cat.Functions, &introspect.Function{
+			Schema: "public", Name: "places_buffered",
+			Args:       []introspect.FuncArg{{Name: "p", PGType: "places", TypeSchema: "public", Mode: introspect.ArgModeIn}},
+			ReturnType: pgType, ReturnTypeSchema: "public", Volatility: introspect.VolatilityStable,
+		})
+		_, built := build(t, cat, New(DefaultSettings()))
+		if got, want := surfaceOf(built.Surface), (spatialSurface{true, true, true, true, true}); got != want {
+			t.Errorf("%s: surface = %+v, want %+v", pgType, got, want)
+		}
+		if built.OpenAPI.Components.Schemas["GeoJSON"] == nil {
+			t.Errorf("%s: no GeoJSON schema", pgType)
+		}
+		m, ok := built.Match("/places")
+		if !ok {
+			t.Fatal("no route for /places")
+		}
+		req := httptest.NewRequest("GET", "/api/places?buffered=st_intersects.POINT(1%202)", nil)
+		if _, err := parse.Parse(built, m, req, parse.Options{ComputedFilters: true, SpatialFilters: built.Surface.SpatialFilters}); err != nil {
+			t.Errorf("%s: st_intersects on the computed column: %v", pgType, err)
+		}
 	}
 }
 

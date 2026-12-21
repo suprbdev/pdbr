@@ -10,9 +10,9 @@ intersects filter, never the raw raster.
 
 Nothing needs to be configured. A column is spatial when its type name is
 `geometry` or `geography`, whatever schema the extension was installed in. If
-the database has a spatial column, the surface appears; if it does not, routes
-and OpenAPI are byte-identical to what pdbr generates without PostGIS
-installed.
+the database has a spatial column, or a computed column returning one of these
+types, the surface appears; if it does not, routes and OpenAPI are
+byte-identical to what pdbr generates without PostGIS installed.
 
 ## GeoJSON in and out
 
@@ -144,6 +144,10 @@ For the same reason spatial columns never appear in `distinct=` or in plain
 `order=` (only `.st_distance`, below). Operators marked **index** can be answered by
 a GiST index; the rest are exact but scan more rows, so pair them with a
 bounding-box operator when the table is large.
+
+A [computed column](filtering.md#computed-columns) returning `geometry` or
+`geography` takes the same operators. They run on the function's result, so no
+index on the table's columns serves them.
 
 | Operator | Value | SQL | Index |
 |---|---|---|---|

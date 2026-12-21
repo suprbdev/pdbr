@@ -74,6 +74,8 @@ func TestKnownSmartTagsDoNotWarn(t *testing.T) {
 	got := buildLogged(t, func(c *introspect.Catalog) {
 		table(c, "users").Comment = "@omit read, ALL, many, create, update, delete, filter, order\n" +
 			"@behavior -select -insert -update -delete -filterBy -orderBy +contract:public -contract:partner contract:internal"
+		table(c, "posts").Comment = "@behavior -*"
+		fk(c, "comments", "comments_parent_id_fkey").Comment = "@behavior +filterBy +orderBy"
 	})
 	if len(got) != 0 {
 		t.Errorf("warnings: %q", got)
@@ -87,5 +89,26 @@ func TestBehaviorV5Spellings(t *testing.T) {
 		if len(posts.FilterColumns) != 0 || len(posts.OrderColumns) != 0 {
 			t.Errorf("%q left filter %v / order %v columns", comment, keys(posts.FilterColumns), keys(posts.OrderColumns))
 		}
+	}
+}
+
+func TestBehaviorOmitAll(t *testing.T) {
+	b := build(t, func(c *introspect.Catalog) {
+		table(c, "comments").Comment = "@behavior -* +select"
+		column(c, "users", "email").Comment = "@behavior -*"
+		fk(c, "posts", "posts_author_id_fkey").Comment = "@behavior -*"
+		function(c, "search_posts").Comment = "@behavior -*"
+	})
+	if b.ByPath["comments"] != nil {
+		t.Error("table survives -*")
+	}
+	if b.ByPath["users"].Field("email") != nil {
+		t.Error("column survives -*")
+	}
+	if b.ByPath["users"].Relations["posts"] != nil || b.ByPath["posts"].Relations["users"] != nil {
+		t.Error("foreign key survives -*")
+	}
+	if b.RPCByPath["search_posts"] != nil {
+		t.Error("function survives -*")
 	}
 }

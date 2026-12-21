@@ -234,6 +234,70 @@ func TestFieldNameForeignFieldName(t *testing.T) {
 	}
 }
 
+// TestConstraintNameSharedByTables gives two tables a foreign key of the
+// same name: constraint names are only unique per table.
+func TestConstraintNameSharedByTables(t *testing.T) {
+	for _, tc := range []struct {
+		name, posts, places       string
+		postsKeys, placesKeys     [2]string
+		postsFilter, placesFilter bool
+	}{
+		{
+			name:  "names",
+			posts: "@fieldName author\n@foreignFieldName articles", places: "@fieldName owner\n@foreignFieldName venues",
+			postsKeys: [2]string{"author", "articles"}, placesKeys: [2]string{"owner", "venues"},
+			postsFilter: true, placesFilter: true,
+		},
+		{
+			name: "untagged and omitted", places: "@omit",
+			postsKeys: [2]string{"users", "posts"}, postsFilter: true,
+		},
+		{
+			name: "omitted and tagged", posts: "@omit", places: "@omit order",
+			placesKeys: [2]string{"users", "places"}, placesFilter: true,
+		},
+		{
+			name: "untagged and unfilterable", places: "@omit filter",
+			postsKeys: [2]string{"users", "posts"}, placesKeys: [2]string{"users", "places"},
+			postsFilter: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := build(t, func(c *introspect.Catalog) {
+				for constraint, on := range map[string][2]string{
+					"posts_author_id_fkey": {"posts", tc.posts},
+					"places_owner_id_fkey": {"places", tc.places},
+				} {
+					f := fk(c, on[0], constraint)
+					f.Name, f.Comment = "user_fk", on[1]
+				}
+			})
+			check := func(table string, want [2]string, filterable bool) {
+				t.Helper()
+				var got [2]string
+				for i, r := range []*api.Resource{b.ByPath[table], b.ByPath["users"]} {
+					for key, rels := range r.Relations {
+						for _, rel := range rels {
+							if rel.FK.Name != "user_fk" || rel.Forward != (i == 0) || rel.From.Path != table && rel.To.Path != table {
+								continue
+							}
+							got[i] = key
+							if rel.Filterable != filterable {
+								t.Errorf("%s.%s filterable = %v, want %v", r.Path, key, rel.Filterable, filterable)
+							}
+						}
+					}
+				}
+				if got != want {
+					t.Errorf("relation keys of %s = %q, want %q", table, got, want)
+				}
+			}
+			check("posts", tc.postsKeys, tc.postsFilter)
+			check("places", tc.placesKeys, tc.placesFilter)
+		})
+	}
+}
+
 func TestOmitTable(t *testing.T) {
 	b := build(t, func(c *introspect.Catalog) {
 		table(c, "comments").Comment = "@omit"
@@ -599,6 +663,28 @@ func TestEnumTable(t *testing.T) {
 	}
 	if len(b.ByPath["events"].Relations) != 0 {
 		t.Fatal("enum FK generated embeds")
+	}
+}
+
+func TestEnumName(t *testing.T) {
+	for comment, want := range map[string]string{
+		"@enum\n@enumName EventKind":              "EventKind",
+		"@enum\n@name kinds\n@enumName EventKind": "EventKind",
+		"@enum\n@name kinds":                      "kinds",
+	} {
+		b := build(t, func(c *introspect.Catalog) {
+			for _, e := range c.Enums {
+				if e.Name == "event_type" {
+					e.Comment = comment
+				}
+			}
+		})
+		if got := b.Enums["public.event_type"].Name; got != want {
+			t.Errorf("%q: enum name = %q, want %q", comment, got, want)
+		}
+		if ref := b.OpenAPI.Components.Schemas["events"].Properties["type_code"].Ref; ref != "#/components/schemas/"+want {
+			t.Errorf("%q: type_code ref = %q", comment, ref)
+		}
 	}
 }
 

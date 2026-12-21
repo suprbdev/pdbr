@@ -685,3 +685,28 @@ func TestPostGISOmitTags(t *testing.T) {
 		t.Errorf("location surface disturbed: %v", rows)
 	}
 }
+
+func TestPostGISComputedColumnOnly(t *testing.T) {
+	isolatedSchema(t, "sc_geo",
+		`CREATE TABLE sc_geo.stops (id int PRIMARY KEY, lon float8 NOT NULL, lat float8 NOT NULL)`,
+		`INSERT INTO sc_geo.stops VALUES (1, -0.1281, 51.508), (2, 151.2153, -33.8568)`,
+		`CREATE FUNCTION sc_geo.stops_geom(s sc_geo.stops) RETURNS geometry IMMUTABLE LANGUAGE sql AS $$
+		    SELECT ST_SetSRID(ST_MakePoint(s.lon, s.lat), 4326) $$`,
+	)
+	srv := testServer(t, func(c *config.Config) { c.Schema.Schemas = []string{"sc_geo"} }).URL
+	for filter, want := range map[string][]int{
+		"st_within." + londonPolygon:                {1},
+		"bbox_intersects.(-0.5,51.3,0.3,51.7,4326)": {1},
+		"st_disjoint." + trafalgar:                  {2},
+	} {
+		wantIDs(t, srv, "stops?select=id&geom="+url.QueryEscape(filter), want)
+	}
+	if schemas(openAPI(t, srv))["GeoJSON"] == nil {
+		t.Error("no GeoJSON schema")
+	}
+	srv = testServer(t, func(c *config.Config) {
+		c.Schema.Schemas = []string{"sc_geo"}
+		c.Plugins.Settings.PostGIS.Filters = false
+	}).URL
+	wantCode(t, srv, "stops?geom="+url.QueryEscape("st_within."+londonPolygon), 400, "invalid_filter")
+}

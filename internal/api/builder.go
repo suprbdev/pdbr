@@ -556,6 +556,7 @@ func (b *Builder) addRelations() {
 			mult := costMultiplier(fk.Comment)
 			fkey := b.Inflect(inflect.KindRelationForward, coreinflect.Input{
 				Schema: fk.RefSchema, Table: fk.RefTable, Column: fk.Columns[0], Columns: fk.Columns, Constraint: fk.Name,
+				ConstraintSchema: t.Schema, ConstraintTable: t.Name,
 			})
 			from.Relations[fkey] = append(from.Relations[fkey], &Relation{
 				Key: fkey, Forward: true, FK: fk, From: from, To: to, Hints: hints,
@@ -563,6 +564,7 @@ func (b *Builder) addRelations() {
 			})
 			bkey := b.Inflect(inflect.KindRelationBackward, coreinflect.Input{
 				Schema: t.Schema, Table: t.Name, Columns: fk.Columns, Constraint: fk.Name,
+				ConstraintSchema: t.Schema, ConstraintTable: t.Name,
 			})
 			to.Relations[bkey] = append(to.Relations[bkey], &Relation{
 				Key: bkey, Forward: false, FK: fk, From: to, To: from, Hints: hints, CostMultiplier: mult,

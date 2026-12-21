@@ -350,3 +350,91 @@ func TestSmartCommentsDisabled(t *testing.T) {
 		t.Fatal("paths do not reflect the raw surface")
 	}
 }
+
+// isolatedSchema runs ddl in a schema of its own, dropped at the end of the
+// test; servers under test read it through schema.schemas.
+func isolatedSchema(t *testing.T, name string, ddl ...string) {
+	t.Helper()
+	url := os.Getenv("PDBR_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("PDBR_TEST_DATABASE_URL not set; run `make test-e2e`")
+	}
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drop := `DROP SCHEMA IF EXISTS ` + name + ` CASCADE`
+	t.Cleanup(func() {
+		if _, err := conn.Exec(ctx, drop); err != nil {
+			t.Errorf("drop schema %s: %v", name, err)
+		}
+		conn.Close(ctx)
+	})
+	for _, stmt := range append([]string{drop, `CREATE SCHEMA ` + name}, ddl...) {
+		if _, err := conn.Exec(ctx, stmt); err != nil {
+			t.Fatalf("%v\n%s", err, stmt)
+		}
+	}
+}
+
+func TestSmartCommentsSharedConstraintNames(t *testing.T) {
+	isolatedSchema(t, "sc_shared",
+		`CREATE TABLE sc_shared.a (id int PRIMARY KEY)`,
+		`CREATE TABLE sc_shared.b (id int PRIMARY KEY, a_id int CONSTRAINT a_fk REFERENCES sc_shared.a)`,
+		`CREATE TABLE sc_shared.c (id int PRIMARY KEY, a_id int CONSTRAINT a_fk REFERENCES sc_shared.a)`,
+		`CREATE TABLE sc_shared.d (id int PRIMARY KEY, a_id int CONSTRAINT a_fk REFERENCES sc_shared.a)`,
+		`COMMENT ON CONSTRAINT a_fk ON sc_shared.b IS E'@fieldName b_parent\n@foreignFieldName bees'`,
+		`COMMENT ON CONSTRAINT a_fk ON sc_shared.c IS '@omit'`,
+		`COMMENT ON CONSTRAINT a_fk ON sc_shared.d IS E'@fieldName d_parent\n@foreignFieldName dees'`,
+		`INSERT INTO sc_shared.a VALUES (1)`,
+		`INSERT INTO sc_shared.b VALUES (10, 1)`,
+		`INSERT INTO sc_shared.c VALUES (20, 1)`,
+		`INSERT INTO sc_shared.d VALUES (30, 1)`,
+	)
+	srv := testServer(t, func(c *config.Config) { c.Schema.Schemas = []string{"sc_shared"} }).URL
+
+	var rows []row
+	getJSON(t, srv+"/api/a?select=id,bees(id),dees(id)", &rows)
+	if len(rows) != 1 || rows[0]["bees"].([]any)[0].(map[string]any)["id"] != float64(10) || rows[0]["dees"].([]any)[0].(map[string]any)["id"] != float64(30) {
+		t.Fatalf("a = %v", rows)
+	}
+	for path, key := range map[string]string{"b/10": "b_parent", "d/30": "d_parent"} {
+		var r row
+		getJSON(t, srv+"/api/"+path+"?select="+key+"(id)", &r)
+		if parent, _ := r[key].(map[string]any); parent["id"] != float64(1) {
+			t.Errorf("%s = %v", path, r)
+		}
+	}
+	for _, url := range []string{"/api/a?select=c(id)", "/api/c?select=a(id)"} {
+		res, body := get(t, srv+url)
+		wantProblem(t, res, body, 400, "unknown_relation")
+	}
+}
+
+func TestSmartCommentsV5Tags(t *testing.T) {
+	isolatedSchema(t, "sc_v5",
+		`CREATE TABLE sc_v5.kinds (code text PRIMARY KEY)`,
+		`COMMENT ON TABLE sc_v5.kinds IS E'@enum\n@enumName ItemKind'`,
+		`INSERT INTO sc_v5.kinds VALUES ('x'), ('y')`,
+		`CREATE TABLE sc_v5.items (id int PRIMARY KEY, kind text REFERENCES sc_v5.kinds, secret text)`,
+		`COMMENT ON COLUMN sc_v5.items.secret IS '@behavior -*'`,
+		`CREATE TABLE sc_v5.hidden (id int PRIMARY KEY)`,
+		`COMMENT ON TABLE sc_v5.hidden IS '@behavior -*'`,
+		`INSERT INTO sc_v5.items VALUES (1, 'x', 's')`,
+	)
+	srv := testServer(t, func(c *config.Config) { c.Schema.Schemas = []string{"sc_v5"} }).URL
+
+	var item row
+	getJSON(t, srv+"/api/items/1", &item)
+	if _, leaked := item["secret"]; leaked || item["kind"] != "x" {
+		t.Errorf("item = %v", item)
+	}
+	res, body := get(t, srv+"/api/items?select=secret")
+	wantProblem(t, res, body, 400, "unknown_column")
+	res, body = get(t, srv+"/api/hidden")
+	wantProblem(t, res, body, 404, "not_found")
+	if s := schemaOf(openAPIDoc(t, srv), "ItemKind"); s == nil || len(s["enum"].([]any)) != 2 {
+		t.Errorf("ItemKind schema = %v", s)
+	}
+}
