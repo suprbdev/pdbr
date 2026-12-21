@@ -836,7 +836,9 @@ func (s *stmt) listInner(node *plan.Node, filter plan.Expr, order []plan.OrderTe
 }
 
 // listInnerWith is listInner with the select list rendered by project over
-// the scan alias.
+// the scan alias. Rows skipped by an offset compute no fields, and embeds
+// run once per returned row rather than for every row the sort reads: both
+// apply to a subquery that has cut the page.
 func (s *stmt) listInnerWith(node *plan.Node, filter plan.Expr, order []plan.OrderTerm, page plan.Page, corr func(childAlias string) string, project func(alias string) (string, []string, error)) (string, error) {
 	t := node.Resource.Table
 	alias := s.alias("t")
@@ -861,7 +863,15 @@ func (s *stmt) listInnerWith(node *plan.Node, filter plan.Expr, order []plan.Ord
 	if page.Offset > 0 {
 		pageSQL += "\nOFFSET " + s.param(page.Offset)
 	}
-	return fmt.Sprintf("SELECT %s\nFROM %s %s%s%s%s%s", selectList, s.sourceRef(t, alias), alias, joinLaterals(laterals), where, orderSQL, pageSQL), nil
+	if len(laterals) == 0 && page.Offset == 0 {
+		return fmt.Sprintf("SELECT %s\nFROM %s %s%s%s%s", selectList, s.sourceRef(t, alias), alias, where, orderSQL, pageSQL), nil
+	}
+	refs := pageColumns(t, alias, selectList+joinLaterals(laterals))
+	if len(refs) == 0 {
+		refs = []string{"1"}
+	}
+	cut := fmt.Sprintf("SELECT %s\nFROM %s %s%s%s%s", strings.Join(refs, ", "), s.sourceRef(t, alias), alias, where, orderSQL, pageSQL)
+	return fmt.Sprintf("SELECT %s\nFROM (\n%s\n) %s%s", selectList, indent(cut), alias, joinLaterals(laterals)), nil
 }
 
 // embedLimit resolves an embed's page size: the cap when absent, rejected

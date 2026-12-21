@@ -179,12 +179,15 @@ func TestRPCVoidRowSetOf(t *testing.T) {
 	st = f.compile(req)
 	want := `SELECT json_build_object('has_next', coalesce(bool_or(s1.__rn > $4), false), 'has_prev', true, 'total', (SELECT count(*) FROM "public"."search_posts"("term" => $1::"text") c2 WHERE c2."author_id" = $5), 'n', count(*) FILTER (WHERE s1.__rn <= $4), 'rows', coalesce(json_agg(s1.data ORDER BY s1.__rn ASC) FILTER (WHERE s1.__rn <= $4), '[]'::json)) AS data
 FROM (
-  SELECT json_build_object('id', t0."id") AS data, row_number() OVER (ORDER BY t0."id" ASC) AS __rn
-  FROM "public"."search_posts"("term" => $1::"text") t0
-  WHERE t0."author_id" = $2
-  ORDER BY t0."id" ASC
-  LIMIT 3
-  OFFSET $3
+  SELECT json_build_object('id', t0."id") AS data, t0.__rn
+  FROM (
+    SELECT t0."id", row_number() OVER (ORDER BY t0."id" ASC) AS __rn
+    FROM "public"."search_posts"("term" => $1::"text") t0
+    WHERE t0."author_id" = $2
+    ORDER BY t0."id" ASC
+    LIMIT 3
+    OFFSET $3
+  ) t0
 ) s1`
 	wantSQL(t, st, want, "x", int64(1), 2, 4, int64(1))
 	if st.Shape != compile.ShapePage || st.Cursors || !st.Total {

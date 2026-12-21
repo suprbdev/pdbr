@@ -10,10 +10,12 @@ package compile
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/suprbdev/pdbcore/introspect"
+	"github.com/suprbdev/pdbcore/postgis"
 
 	"github.com/suprbdev/pdbr/internal/api"
 	"github.com/suprbdev/pdbr/internal/plan"
@@ -390,10 +392,11 @@ func (s *stmt) keyConds(t *introspect.Table, cols []string, vals []any, alias st
 // and would follow plan-dependent scan order), and the outer aggregate trims
 // the detection row with a FILTER on __rn. `before` reverses the scan and the
 // outer aggregate re-reverses, so rows is always in the requested order.
-// When the rows embed relations (and distinct= is absent), the page is cut
-// in a subquery reading only the columns the selection needs, and the embed
-// laterals join onto that page, so they run once per returned row rather
-// than for every row the sort reads. LIMIT is a literal, which lets
+// The selection is computed only for the rows returned: when it has embeds
+// or costly fields, or the scan skips rows (offset=, distinct=), the page is
+// cut in a subquery reading only the columns the selection needs, and fields
+// and embed laterals run on its rows. A costly selection (costlySelection)
+// also leaves out the detection row. LIMIT is a literal, which lets
 // PostgreSQL reuse a generic plan for the prepared statement. A limit=0 page
 // is count-only: the selection is still compiled (so it is validated) but
 // not emitted, and the look-ahead row that decides has_next projects nothing
@@ -434,9 +437,10 @@ func (s *stmt) list() (*Statement, error) {
 	if err != nil {
 		return nil, err
 	}
+	costly := costlySelection(node)
 	if pp.limit == 0 {
 		s.ps.args = s.ps.args[:mark]
-		jsonExpr, laterals = "NULL::json", nil
+		jsonExpr, laterals, costly = "NULL::json", nil, false
 	}
 	terms := s.reorderForDistinct(s.orderTerms(t, s.plan.Order), dcols)
 	selectCols := []string{jsonExpr + " AS data"}
@@ -446,7 +450,7 @@ func (s *stmt) list() (*Statement, error) {
 	rnName := "__rn"
 	if len(dcols) > 0 {
 		// The window numbers pre-distinct rows, leaving gaps; a wrapper
-		// renumbers the survivors so the FILTER threshold stays dense.
+		// below renumbers the survivors, counted from before OFFSET.
 		rnName = "__rn0"
 	}
 	orderSQL := s.renderOrder(terms, alias, pp.reversed)
@@ -471,9 +475,12 @@ func (s *stmt) list() (*Statement, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit := "\nLIMIT " + strconv.Itoa(pp.limit+1)
+	limit, last, skipped := "\nLIMIT "+strconv.Itoa(pp.limit+1), strconv.Itoa(pp.limit), ""
 	if pp.offset > 0 {
-		limit += "\nOFFSET " + s.param(pp.offset)
+		offset := s.param(pp.offset)
+		skipped = offset + "::bigint + "
+		limit += "\nOFFSET " + offset
+		last = "(" + last + " + " + offset + "::bigint)"
 	}
 	distinct := ""
 	if len(dcols) > 0 {
@@ -483,34 +490,70 @@ func (s *stmt) list() (*Statement, error) {
 		}
 		distinct = "DISTINCT ON (" + strings.Join(refs, ", ") + ") "
 	}
-	var pageCols []string
-	if len(laterals) > 0 && distinct == "" {
-		pageCols = referencedColumns(t, strings.Join(selectCols, ", ")+joinLaterals(laterals), []string{alias})
-	}
 	var inner string
-	if len(pageCols) > 0 {
-		refs := make([]string, 0, len(pageCols)+1)
-		for _, c := range pageCols {
-			refs = append(refs, colRef(alias, c))
+	if costly || len(laterals) > 0 || distinct != "" || pp.limit > 0 && pp.offset > 0 {
+		refs := pageColumns(t, alias, strings.Join(selectCols, ", ")+joinLaterals(laterals))
+		page := fmt.Sprintf("SELECT %s%s\nFROM %s %s%s%s%s",
+			distinct, strings.Join(append(refs, rn), ", "), s.rootRef(t, alias), alias, where, orderSQL, limit)
+		if distinct != "" {
+			w := s.alias("d")
+			page = fmt.Sprintf("SELECT %s.*, %srow_number() OVER (ORDER BY %s.__rn0) AS __rn\nFROM (\n%s\n) %s",
+				w, skipped, w, indent(page), w)
 		}
-		page := fmt.Sprintf("SELECT %s\nFROM %s %s%s%s%s",
-			strings.Join(append(refs, rn), ", "), s.rootRef(t, alias), alias, where, orderSQL, limit)
-		selectCols = append(selectCols, alias+"."+rnName)
+		if costly {
+			selectCols, laterals = s.pageRowsOnly(selectCols, laterals, alias+".__rn <= "+last)
+		}
+		selectCols = append(selectCols, alias+".__rn")
 		inner = fmt.Sprintf("SELECT %s\nFROM (\n%s\n) %s%s",
 			strings.Join(selectCols, ", "), indent(page), alias, joinLaterals(laterals))
 	} else {
 		selectCols = append(selectCols, rn)
-		inner = fmt.Sprintf("SELECT %s%s\nFROM %s %s%s%s%s%s",
-			distinct, strings.Join(selectCols, ", "), s.rootRef(t, alias), alias,
-			joinLaterals(laterals), where, orderSQL, limit)
-	}
-	if len(dcols) > 0 {
-		w := s.alias("d")
-		inner = fmt.Sprintf("SELECT %s.*, row_number() OVER (ORDER BY %s.__rn0) AS __rn\nFROM (\n%s\n) %s", w, w, indent(inner), w)
+		inner = fmt.Sprintf("SELECT %s\nFROM %s %s%s%s%s",
+			strings.Join(selectCols, ", "), s.rootRef(t, alias), alias, where, orderSQL, limit)
 	}
 
 	count := func() (string, error) { return s.totalSQL(node, dcols) }
 	return s.pageEnvelope(inner, pp, count)
+}
+
+// pageColumns renders the columns of t that sql reads through alias.
+func pageColumns(t *introspect.Table, alias, sql string) []string {
+	cols := referencedColumns(t, sql, []string{alias})
+	refs := make([]string, len(cols))
+	for i, c := range cols {
+		refs[i] = colRef(alias, c)
+	}
+	return refs
+}
+
+// pageRowsOnly wraps the select list cols and its laterals into one lateral
+// that computes them only for the rows cond, a condition on the outer row,
+// holds for; the others get NULLs. The condition does not depend on the
+// lateral's own rows, so PostgreSQL checks it before running any of them,
+// provided the subquery is not pulled up into the join (see evalOnce).
+func (s *stmt) pageRowsOnly(cols, laterals []string, cond string) (outerCols, outerLaterals []string) {
+	from := ""
+	if len(laterals) > 0 {
+		from = "\nFROM (SELECT) " + s.alias("o") + joinLaterals(laterals)
+	}
+	v := s.alias("v")
+	body := "SELECT " + strings.Join(cols, ", ") + from + "\nWHERE " + cond + evalOnce
+	return []string{v + ".*"}, []string{fmt.Sprintf("LEFT JOIN LATERAL (\n%s\n) %s ON true", indent(body), v)}
+}
+
+// costlySelection reports whether computing node for one row more is worth
+// avoiding at the price of a subquery per row (see pageRowsOnly). Reading
+// columns, of the row or of the single row an embed leads to, is not;
+// GeoJSON is, except for points.
+func costlySelection(node *plan.Node) bool {
+	costly := func(c *introspect.Column) bool {
+		return postgis.IsSpatial(c.PGType) && (c.Spatial == nil || c.Spatial.Subtype != introspect.SpatialPoint || c.IsArray)
+	}
+	return node.Star && slices.ContainsFunc(node.Resource.Columns, func(f *api.Field) bool { return costly(f.Column) }) ||
+		slices.ContainsFunc(node.Fields, func(f plan.FieldSel) bool { return f.Column == nil || costly(f.Column) }) ||
+		slices.ContainsFunc(node.Embeds, func(e plan.Embed) bool {
+			return e.Relation == nil || e.Relation.ToMany() || costlySelection(embedNode(&e))
+		})
 }
 
 // pageEnvelope wraps a page scan (rows carrying data, __rn and, under

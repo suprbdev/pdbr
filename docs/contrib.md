@@ -716,10 +716,9 @@ GET /authors?select=name,articles(id,~search_headline(document=title))&articles.
   text is longer gives a `null` headline (it cannot be cut). A headline
   costs `pdbcore/contrib.HeadlineDocumentCost` of that bound per row in
   `limits.max_cost`: 10 per started 8192 characters, so 80 by default. It
-  runs only on the rows the response returns: the filter and the
-  ordering run first, and PostgreSQL evaluates the projection after the
-  `LIMIT` (the page plus its one look-ahead row; `EXPLAIN ANALYZE` shows it
-  above the `Limit`, or above a top-N `Sort` in an embed). The options above
+  runs only on the rows the response returns: the filter, the ordering and
+  the `LIMIT` run first (`EXPLAIN ANALYZE` shows it above the `Limit`, or
+  above a top-N `Sort` in an embed). The options above
   bound what it returns: at most 10 fragments of at most 100 words, or the
   whole document with `highlight_all=true`.
 
