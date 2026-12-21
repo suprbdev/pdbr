@@ -227,6 +227,23 @@ shared read-only across requests.
   `/sys/fs/cgroup/cpu.stat` first (`container_cpu_cfs_throttled_periods_total`
   in Kubernetes metrics). If it grows under load, the process is waiting for
   its CPU quota, not for the database: raise the limit or add replicas.
+- **Garbage collection and container memory limits.** With Go's default
+  `GOGC=100` and a small live heap, garbage collection takes a large share of a
+  small CPU limit, above all with large responses. Go does not read the
+  container's memory limit either. When the container has one of 128 MiB or more
+  (Kubernetes `limits.memory`, Docker `--memory`), `pdbr serve` therefore sets
+  `GOMEMLIMIT` to that limit less a reserve, the larger of 20% and 64 MiB, and
+  `GOGC` to 400, and logs so. The process then uses more memory than before, up
+  to about the container's limit under heavy load; close to it, the collector
+  runs more often instead. Without a memory limit nothing changes.
+  - The `GOGC` and `GOMEMLIMIT` environment variables win, each for itself.
+    `GOGC=100` gives back the default pace, for example when
+    `requests.memory` is far below `limits.memory` and the node is short of
+    memory. `GOMEMLIMIT=off` keeps both defaults.
+  - Without a container limit, set both yourself: `GOMEMLIMIT=800MiB GOGC=400`.
+    Do not raise `GOGC` alone, as nothing then bounds the heap.
+  - A program embedding pdbr chooses its own (`memlimit.FitLimit` of `pdbcore`
+    does the same).
 - **Hosts without a CPU limit.** On high-core bare-metal hosts or containers
   without a CPU limit, leaving `GOMAXPROCS` unconstrained wastes CPU on Go
   scheduler spinning and can reduce throughput; set `GOMAXPROCS` to the
