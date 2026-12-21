@@ -12,6 +12,8 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-21
+
 ### Added
 
 - Text filters `co` (contains), its case-insensitive form `ico`, `isw` and `iew`
