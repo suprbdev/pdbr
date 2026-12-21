@@ -19,6 +19,7 @@ import (
 	"github.com/suprbdev/pdbcore/confx/cliflags"
 	"github.com/suprbdev/pdbcore/contrib"
 	"github.com/suprbdev/pdbcore/introspect"
+	"github.com/suprbdev/pdbcore/maxprocs"
 
 	"github.com/suprbdev/pdbr"
 	"github.com/suprbdev/pdbr/internal/config"
@@ -166,6 +167,7 @@ func serveCmd() *cobra.Command {
 			}
 			app := newApp(cfg)
 			defer app.Close()
+			maxprocs.FitQuota(app.Log)
 			return app.Serve(signalContext())
 		},
 	}
