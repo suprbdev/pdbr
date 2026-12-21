@@ -12,6 +12,19 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- A list with both `distinct=` and `offset=` returned one row more than `limit`
+  when more rows followed.
+
+### Changed
+
+- Lists compute fields only for the rows they return. Rows skipped by `offset=`
+  or `distinct=` no longer evaluate computed columns and other fields, and
+  neither does the row read to tell whether a next page exists. Embeds nested in
+  an embedded list run for the rows of its page instead of for every related
+  row.
+
 ## [1.3.1] - 2026-12-21
 
 ### Fixed

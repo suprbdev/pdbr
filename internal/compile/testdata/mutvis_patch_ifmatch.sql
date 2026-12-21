@@ -22,16 +22,19 @@ SELECT json_build_object('found', EXISTS (SELECT 1 FROM cur), 'row', (
     SELECT coalesce(json_agg(s5.data), '[]'::json) AS data
     FROM (
       SELECT json_build_object('id', t2."id", 'users', l4.data) AS data
-      FROM "public"."posts" t2
+      FROM (
+        SELECT t2."id", t2."author_id"
+        FROM "public"."posts" t2
+        WHERE t2."author_id" = t1."id"
+        ORDER BY t2."id" ASC
+        LIMIT 100
+      ) t2
       LEFT JOIN LATERAL (
         SELECT json_build_object('full_name', t3."full_name") AS data
         FROM __vis t3
         WHERE t3."id" = t2."author_id"
         LIMIT 1
       ) l4 ON true
-      WHERE t2."author_id" = t1."id"
-      ORDER BY t2."id" ASC
-      LIMIT 100
     ) s5
   ) l6 ON true
 )) AS data

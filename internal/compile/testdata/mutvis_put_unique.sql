@@ -16,16 +16,19 @@ LEFT JOIN LATERAL (
   SELECT coalesce(json_agg(s4.data), '[]'::json) AS data
   FROM (
     SELECT json_build_object('users', l3.data) AS data
-    FROM "public"."posts" t1
+    FROM (
+      SELECT t1."author_id"
+      FROM "public"."posts" t1
+      WHERE t1."author_id" = t0."id"
+      ORDER BY t1."id" ASC
+      LIMIT 100
+    ) t1
     LEFT JOIN LATERAL (
       SELECT json_build_object('full_name', t2."full_name") AS data
       FROM __vis t2
       WHERE t2."id" = t1."author_id"
       LIMIT 1
     ) l3 ON true
-    WHERE t1."author_id" = t0."id"
-    ORDER BY t1."id" ASC
-    LIMIT 100
   ) s4
 ) l5 ON true
 -- args: ["a@b.c","Ada"]

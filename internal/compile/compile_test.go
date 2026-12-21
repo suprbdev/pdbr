@@ -192,11 +192,14 @@ func TestListSelectOffset(t *testing.T) {
 	stmt := f.compile(p)
 	wantSQL(t, stmt, `SELECT json_build_object('has_next', coalesce(bool_or(s1.__rn > $3), false), 'has_prev', true, 'first', (json_agg(s1.__key ORDER BY s1.__rn ASC) FILTER (WHERE s1.__rn <= $3))->0, 'last', (json_agg(s1.__key ORDER BY s1.__rn ASC) FILTER (WHERE s1.__rn <= $3))->-1, 'n', count(*) FILTER (WHERE s1.__rn <= $3), 'rows', coalesce(json_agg(s1.data ORDER BY s1.__rn ASC) FILTER (WHERE s1.__rn <= $3), '[]'::json)) AS data
 FROM (
-  SELECT json_build_object('id', t0."id", 'email', t0."email", $1::text, t0."full_name") AS data, jsonb_build_array(t0."id") AS __key, row_number() OVER (ORDER BY t0."id" ASC) AS __rn
-  FROM "public"."users" t0
-  ORDER BY t0."id" ASC
-  LIMIT 21
-  OFFSET $2
+  SELECT json_build_object('id', t0."id", 'email', t0."email", $1::text, t0."full_name") AS data, jsonb_build_array(t0."id") AS __key, t0.__rn
+  FROM (
+    SELECT t0."id", t0."email", t0."full_name", row_number() OVER (ORDER BY t0."id" ASC) AS __rn
+    FROM "public"."users" t0
+    ORDER BY t0."id" ASC
+    LIMIT 21
+    OFFSET $2
+  ) t0
 ) s1`, "n", 40, 60)
 }
 
@@ -226,11 +229,14 @@ func TestOffsetView(t *testing.T) {
 	stmt := f.compile(p)
 	wantSQL(t, stmt, `SELECT json_build_object('has_next', coalesce(bool_or(s1.__rn > $2), false), 'has_prev', true, 'n', count(*) FILTER (WHERE s1.__rn <= $2), 'rows', coalesce(json_agg(s1.data ORDER BY s1.__rn ASC) FILTER (WHERE s1.__rn <= $2), '[]'::json)) AS data
 FROM (
-  SELECT json_build_object('name', t0."name", 'value', t0."value") AS data, row_number() OVER (ORDER BY t0."value" DESC NULLS LAST) AS __rn
-  FROM "public"."metrics" t0
-  ORDER BY t0."value" DESC NULLS LAST
-  LIMIT 11
-  OFFSET $1
+  SELECT json_build_object('name', t0."name", 'value', t0."value") AS data, t0.__rn
+  FROM (
+    SELECT t0."name", t0."value", row_number() OVER (ORDER BY t0."value" DESC NULLS LAST) AS __rn
+    FROM "public"."metrics" t0
+    ORDER BY t0."value" DESC NULLS LAST
+    LIMIT 11
+    OFFSET $1
+  ) t0
 ) s1`, 10, 20)
 	if stmt.Cursors {
 		t.Error("view must not emit cursors")
@@ -298,9 +304,9 @@ func TestEmbedBackwardPagedNested(t *testing.T) {
 		Page:   plan.Page{Limit: 5, Offset: 5, LimitSet: true},
 	}}}
 	stmt := f.compile(p)
-	wantSQL(t, stmt, `SELECT json_build_object('has_next', coalesce(bool_or(s7.__rn > $2), false), 'has_prev', false, 'first', (json_agg(s7.__key ORDER BY s7.__rn ASC) FILTER (WHERE s7.__rn <= $2))->0, 'last', (json_agg(s7.__key ORDER BY s7.__rn ASC) FILTER (WHERE s7.__rn <= $2))->-1, 'n', count(*) FILTER (WHERE s7.__rn <= $2), 'rows', coalesce(json_agg(s7.data ORDER BY s7.__rn ASC) FILTER (WHERE s7.__rn <= $2), '[]'::json)) AS data
+	wantSQL(t, stmt, `SELECT json_build_object('has_next', coalesce(bool_or(s9.__rn > $2), false), 'has_prev', false, 'first', (json_agg(s9.__key ORDER BY s9.__rn ASC) FILTER (WHERE s9.__rn <= $2))->0, 'last', (json_agg(s9.__key ORDER BY s9.__rn ASC) FILTER (WHERE s9.__rn <= $2))->-1, 'n', count(*) FILTER (WHERE s9.__rn <= $2), 'rows', coalesce(json_agg(s9.data ORDER BY s9.__rn ASC) FILTER (WHERE s9.__rn <= $2), '[]'::json)) AS data
 FROM (
-  SELECT json_build_object('id', t0."id", 'posts', l6.data) AS data, jsonb_build_array(t0."id") AS __key, t0.__rn
+  SELECT v8.*, t0.__rn
   FROM (
     SELECT t0."id", row_number() OVER (ORDER BY t0."id" ASC) AS __rn
     FROM "public"."users" t0
@@ -308,27 +314,35 @@ FROM (
     LIMIT 6
   ) t0
   LEFT JOIN LATERAL (
-    SELECT coalesce(json_agg(s5.data), '[]'::json) AS data
-    FROM (
-      SELECT json_build_object('id', t1."id", 'title', t1."title", 'comments', l4.data) AS data
-      FROM "public"."posts" t1
-      LEFT JOIN LATERAL (
-        SELECT coalesce(json_agg(s3.data), '[]'::json) AS data
+    SELECT json_build_object('id', t0."id", 'posts', l6.data) AS data, jsonb_build_array(t0."id") AS __key
+    FROM (SELECT) o7
+    LEFT JOIN LATERAL (
+      SELECT coalesce(json_agg(s5.data), '[]'::json) AS data
+      FROM (
+        SELECT json_build_object('id', t1."id", 'title', t1."title", 'comments', l4.data) AS data
         FROM (
-          SELECT json_build_object('id', t2."id") AS data
-          FROM "public"."comments" t2
-          WHERE t2."post_id" = t1."id"
-          ORDER BY t2."id" ASC
-          LIMIT 3
-        ) s3
-      ) l4 ON true
-      WHERE t1."author_id" = t0."id" AND t1."published" IS TRUE
-      ORDER BY t1."title" DESC, t1."id" ASC
-      LIMIT 5
-      OFFSET $1
-    ) s5
-  ) l6 ON true
-) s7`, 5, 5)
+          SELECT t1."id", t1."title"
+          FROM "public"."posts" t1
+          WHERE t1."author_id" = t0."id" AND t1."published" IS TRUE
+          ORDER BY t1."title" DESC, t1."id" ASC
+          LIMIT 5
+          OFFSET $1
+        ) t1
+        LEFT JOIN LATERAL (
+          SELECT coalesce(json_agg(s3.data), '[]'::json) AS data
+          FROM (
+            SELECT json_build_object('id', t2."id") AS data
+            FROM "public"."comments" t2
+            WHERE t2."post_id" = t1."id"
+            ORDER BY t2."id" ASC
+            LIMIT 3
+          ) s3
+        ) l4 ON true
+      ) s5
+    ) l6 ON true
+    WHERE t0.__rn <= 5 OFFSET 0
+  ) v8 ON true
+) s9`, 5, 5)
 }
 
 func TestEmbedInner(t *testing.T) {
@@ -348,7 +362,7 @@ func TestEmbedInner(t *testing.T) {
 	if !strings.Contains(stmt.SQL, `WHERE t1."author_id" = t0."id" AND t1."title" LIKE $1 || '%'`) {
 		t.Errorf("lateral filter missing:\n%s", stmt.SQL)
 	}
-	if !strings.Contains(stmt.SQL, `'total', (SELECT count(*) FROM "public"."users" c6 WHERE EXISTS (SELECT 1 FROM "public"."posts" r7 WHERE r7."author_id" = c6."id" AND r7."title" LIKE $4 || '%')), 'n', `) {
+	if !strings.Contains(stmt.SQL, `'total', (SELECT count(*) FROM "public"."users" c8 WHERE EXISTS (SELECT 1 FROM "public"."posts" r9 WHERE r9."author_id" = c8."id" AND r9."title" LIKE $4 || '%')), 'n', `) {
 		t.Errorf("count must repeat the inner restriction:\n%s", stmt.SQL)
 	}
 	if len(stmt.Args) != 4 {
@@ -870,13 +884,16 @@ func TestDistinct(t *testing.T) {
 	stmt := f.compile(p)
 	wantSQL(t, stmt, `SELECT json_build_object('has_next', coalesce(bool_or(s2.__rn > $1), false), 'has_prev', false, 'total', (SELECT count(*) FROM (SELECT DISTINCT c3."mood" FROM "public"."users" c3) c4), 'n', count(*) FILTER (WHERE s2.__rn <= $1), 'rows', coalesce(json_agg(s2.data ORDER BY s2.__rn ASC) FILTER (WHERE s2.__rn <= $1), '[]'::json)) AS data
 FROM (
-  SELECT d1.*, row_number() OVER (ORDER BY d1.__rn0) AS __rn
+  SELECT json_build_object('mood', t0."mood") AS data, t0.__rn
   FROM (
-    SELECT DISTINCT ON (t0."mood") json_build_object('mood', t0."mood") AS data, row_number() OVER (ORDER BY t0."mood" DESC NULLS LAST, t0."email" ASC, t0."id" ASC) AS __rn0
-    FROM "public"."users" t0
-    ORDER BY t0."mood" DESC NULLS LAST, t0."email" ASC, t0."id" ASC
-    LIMIT 6
-  ) d1
+    SELECT d1.*, row_number() OVER (ORDER BY d1.__rn0) AS __rn
+    FROM (
+      SELECT DISTINCT ON (t0."mood") t0."mood", row_number() OVER (ORDER BY t0."mood" DESC NULLS LAST, t0."email" ASC, t0."id" ASC) AS __rn0
+      FROM "public"."users" t0
+      ORDER BY t0."mood" DESC NULLS LAST, t0."email" ASC, t0."id" ASC
+      LIMIT 6
+    ) d1
+  ) t0
 ) s2`, 5)
 	if stmt.Cursors {
 		t.Error("distinct must not emit cursors")
