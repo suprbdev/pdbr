@@ -12,6 +12,12 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Added
+
+- `App.Authenticate` and `App.RunAs`: a custom route of an embedding program
+  can authenticate a request as the API does and run SQL as the request's role.
+  See [Embedding](docs/plugins.md#embedding-custom-routes-next-to-the-api).
+
 ## [1.3.2] - 2026-12-21
 
 ### Fixed
