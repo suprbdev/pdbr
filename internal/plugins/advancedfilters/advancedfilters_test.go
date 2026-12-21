@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/suprbdev/pdbcore/introspect"
@@ -130,6 +131,57 @@ func TestSetReturningComputedNeverFilterable(t *testing.T) {
 	c := computed(t, built, "users", "tag_words")
 	if c.Filterable || c.Orderable {
 		t.Fatalf("SETOF computed column must not be filterable/orderable: %+v", c)
+	}
+}
+
+func TestTaggedButNotExposedWarns(t *testing.T) {
+	fn := func(name, comment string, change func(*introspect.Function), args ...introspect.FuncArg) *introspect.Function {
+		row := introspect.FuncArg{Name: "p", PGType: "posts", TypeSchema: "public", Mode: introspect.ArgModeIn}
+		f := &introspect.Function{
+			Schema: "public", Name: name, Comment: comment, Args: append([]introspect.FuncArg{row}, args...),
+			ReturnType: "text", ReturnTypeSchema: "pg_catalog", Volatility: introspect.VolatilityStable,
+		}
+		if change != nil {
+			change(f)
+		}
+		return f
+	}
+	arg := introspect.FuncArg{Name: "len", PGType: "int4", TypeSchema: "pg_catalog", Mode: introspect.ArgModeIn}
+	defaulted := arg
+	defaulted.HasDefault = true
+	cat := testutil.FixtureCatalog()
+	cat.Functions = append(cat.Functions,
+		fn("posts_a", "@filterable", nil, arg),
+		fn("posts_b", "@behavior +orderBy", func(f *introspect.Function) { f.Volatility = introspect.VolatilityVolatile }),
+		fn("posts_c", "@sortable", func(f *introspect.Function) { f.ReturnsSet = true }),
+		fn("posts_d", "@behavior +filterBy", func(f *introspect.Function) { f.Args = nil }),
+		fn("posts_e", "@filterable", func(f *introspect.Function) { f.ReturnType = "void" }),
+		fn("posts_ok", "@filterable", nil, defaulted),
+		fn("posts_untagged", "", nil, arg),
+	)
+	var logs strings.Builder
+	b := api.New(cat, inflect.Default, api.Options{
+		Schemas: []string{"public"}, BasePath: "/api", Functions: true,
+		Logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	})
+	if err := New(DefaultSettings()).TransformAPI(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+	for name, reason := range map[string]string{
+		"posts_a": "an argument after the row has no default",
+		"posts_b": "it is volatile",
+		"posts_c": "it returns a set",
+		"posts_d": "its first argument is not a row of an exposed table",
+		"posts_e": "it returns nothing",
+	} {
+		if want := reason + `" function=public.` + name + "\n"; !strings.Contains(logs.String(), want) {
+			t.Errorf("no warning %q in:\n%s", want, logs.String())
+		}
+	}
+	for _, name := range []string{"posts_ok", "posts_untagged"} {
+		if strings.Contains(logs.String(), name) {
+			t.Errorf("unexpected warning for %s:\n%s", name, logs.String())
+		}
 	}
 }
 

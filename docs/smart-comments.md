@@ -81,7 +81,7 @@ Disable everything with `plugins.disabled: [smart_comments]` (see
 | `@filterable` (alias `@sortable`) | column, FK, computed | filter/order allowed despite `filters.indexed_only`; opt-in for advanced_filters |
 | `@primaryKey cols` | view / PK-less table | row path `/{t}/{pk}`, keyset cursors, ETag |
 | `@unique cols` | view / table | `/{t}/by/{cols}/{vals}` route |
-| `@foreignKey (…) references …` | view / table | embeds both ways, relation filters/order, nested-mutation keys |
+| `@foreignKey (…) references …` | view / table | embeds both ways, relation filters/order, nested-mutation keys (no effect on a composite type, where pdbq reads it: a warning is logged) |
 | `@enum` / `@enumDescription` | table / column | lookup table becomes an OpenAPI enum; resource disappears |
 | `@costMultiplier n` | FK | cost estimate for the backward embed |
 | `@anyelement t` / `@anycompatible t` | function | concrete type of a polymorphic signature: the function becomes an RPC typed with `t` |
@@ -160,7 +160,7 @@ nested create becomes `POST /posts {"title": "…", "author": {"connect": {"id":
 | `@name <new_name>` | Rename the RPC path segment (`/rpc/new_name`) or the computed column key. |
 | `@deprecated [reason]` | `deprecated: true` on the RPC operations, or on the computed column's OpenAPI property. |
 | `@omit filter` / `@omit order` on a computed column | Keep the field in `select=`, drop its `advanced_filters` filter param / `order=` value. |
-| `@filterable` (aliases `@sortable`, `@behavior +filterBy`, `@behavior +orderBy`) | Opt the computed column in when `advanced_filters` runs in opt-in mode. |
+| `@filterable` (aliases `@sortable`, `@behavior +filterBy`, `@behavior +orderBy`) | Opt the computed column in when `advanced_filters` runs in opt-in mode. A tagged function that cannot be filtered or ordered by (volatile, set-returning, or with an argument after the row that has no default) is logged as a warning at build. |
 | `@anyelement <type>` / `@anycompatible <type>` | Resolve a polymorphic function: its `anyelement` family (`anyarray`, `anyrange`, … derived from it) or `anycompatible` family takes `<type>` (`@anyelement integer`, `@anycompatible numeric`, `@anyelement public.mood`), so it becomes callable; without it the function is skipped. See [rpc.md](rpc.md#polymorphic-functions). |
 
 ### Enums (`COMMENT ON TYPE`)

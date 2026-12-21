@@ -74,7 +74,7 @@ func TestRPCScalarArgsAndNulls(t *testing.T) {
 	f := rpcFixture(t)
 	userErr(t, f.compileErr(rpcReq(f, "add_numbers", map[string]any{"a": int64(2)})), compile.CodeMissingArgument)
 	st := f.compile(rpcReq(f, "add_numbers", map[string]any{"a": int64(2), "b": nil}))
-	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"add_numbers\"(\"a\" => $1::\"int4\", \"b\" => NULL::\"int4\") AS v) AS __fn", int64(2))
+	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"add_numbers\"(\"a\" => $1::\"int4\", \"b\" => NULL::\"int4\") AS v OFFSET 0) AS __fn", int64(2))
 	if st.Shape != compile.ShapeScalar || !st.Mutation {
 		t.Errorf("shape %s mutation %v", st.Shape, st.Mutation)
 	}
@@ -83,7 +83,7 @@ func TestRPCScalarArgsAndNulls(t *testing.T) {
 		t.Errorf("explicit null should bind as NULL literal: %s", st.SQL)
 	}
 	st = f.compile(rpcReq(f, "big", map[string]any{"n": "9007199254740993"}))
-	wantSQL(t, st, "SELECT to_json((__fn.v)::text) AS data\nFROM (SELECT \"public\".\"big\"(\"n\" => $1::\"int8\") AS v) AS __fn", "9007199254740993")
+	wantSQL(t, st, "SELECT to_json((__fn.v)::text) AS data\nFROM (SELECT \"public\".\"big\"(\"n\" => $1::\"int8\") AS v OFFSET 0) AS __fn", "9007199254740993")
 	st = f.compile(rpcReq(f, "best_mood", nil))
 	if st.Mutation || st.Shape != compile.ShapeScalar {
 		t.Errorf("stable scalar: %+v", st)
@@ -93,16 +93,16 @@ func TestRPCScalarArgsAndNulls(t *testing.T) {
 func TestRPCDefaultsAndVariadic(t *testing.T) {
 	f := rpcFixture(t)
 	st := f.compile(rpcReq(f, "greet", nil))
-	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"greet\"() AS v) AS __fn")
+	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"greet\"() AS v OFFSET 0) AS __fn")
 	st = f.compile(rpcReq(f, "greet", map[string]any{"greeting": "hi"}))
-	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"greet\"(\"greeting\" => $1::\"text\") AS v) AS __fn", "hi")
+	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"greet\"(\"greeting\" => $1::\"text\") AS v OFFSET 0) AS __fn", "hi")
 	st = f.compile(rpcReq(f, "greet", map[string]any{"name": nil, "greeting": "hi"}))
 	if !strings.Contains(st.SQL, `"public"."greet"("name" => NULL::"text", "greeting" => $1::"text")`) {
 		t.Errorf("explicit null beside a default: %s", st.SQL)
 	}
 
 	st = f.compile(rpcReq(f, "sum_all", map[string]any{"base": int64(1), "nums": []any{int64(2), int64(3)}}))
-	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"sum_all\"($1::\"int4\", VARIADIC $2::\"int4\"[]) AS v) AS __fn", int64(1), []any{int64(2), int64(3)})
+	wantSQL(t, st, "SELECT to_json(__fn.v) AS data\nFROM (SELECT \"public\".\"sum_all\"($1::\"int4\", VARIADIC $2::\"int4\"[]) AS v OFFSET 0) AS __fn", int64(1), []any{int64(2), int64(3)})
 	st = f.compile(rpcReq(f, "sum_all", map[string]any{"base": int64(1), "nums": []any{}}))
 	if !strings.Contains(st.SQL, `"public"."sum_all"($1::"int4", VARIADIC $2::"int4"[])`) {
 		t.Errorf("empty variadic: %s", st.SQL)
@@ -132,7 +132,7 @@ func TestRPCTypedArguments(t *testing.T) {
 		"prev": []any{`{"street":"2 Main"}`, nil},
 	}))
 	want := `SELECT CASE WHEN (__fn.v)::text IS NULL THEN NULL ELSE json_build_object('street', (__fn.v)."street", 'city', (__fn.v)."city", 'mood', (__fn.v)."mood") END AS data
-FROM (SELECT "public"."home"("a" => jsonb_populate_record(NULL::"public"."address", $1::jsonb), "prev" => CASE WHEN $2::jsonb IS NULL THEN NULL ELSE coalesce((SELECT array_agg(jsonb_populate_record(NULL::"public"."address", NULLIF(e0.v, 'null'::jsonb)) ORDER BY e0.o) FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY e0(v, o)), ARRAY[]::"public"."address"[]) END) AS v) AS __fn`
+FROM (SELECT "public"."home"("a" => jsonb_populate_record(NULL::"public"."address", $1::jsonb), "prev" => CASE WHEN $2::jsonb IS NULL THEN NULL ELSE coalesce((SELECT array_agg(jsonb_populate_record(NULL::"public"."address", NULLIF(e0.v, 'null'::jsonb)) ORDER BY e0.o) FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY e0(v, o)), ARRAY[]::"public"."address"[]) END) AS v OFFSET 0) AS __fn`
 	wantSQL(t, st, want, `{"street":"1 Main","city":"X","mood":"ok"}`, `[{"street":"2 Main"},null]`)
 
 	pt, err := postgis.Parse("POINT(0 1)", postgis.Geometry)
@@ -222,7 +222,7 @@ func TestRPCSetOfValuesAndMint(t *testing.T) {
 	}
 
 	st = f.compile(rpcReq(f, "authenticate", map[string]any{"user_email": "a@b"}))
-	wantSQL(t, st, "SELECT to_jsonb(__fn.v) AS data\nFROM (SELECT \"public\".\"authenticate\"(\"user_email\" => $1::\"text\") AS v) AS __fn", "a@b")
+	wantSQL(t, st, "SELECT to_jsonb(__fn.v) AS data\nFROM (SELECT \"public\".\"authenticate\"(\"user_email\" => $1::\"text\") AS v OFFSET 0) AS __fn", "a@b")
 	if st.Shape != compile.ShapeJWT || !st.Mutation {
 		t.Errorf("mint: %+v", st)
 	}

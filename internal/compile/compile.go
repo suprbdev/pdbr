@@ -618,8 +618,8 @@ func (s *stmt) totalSQL(node *plan.Node, dcols []*introspect.Column) (string, er
 	inner := s.alias("c")
 	bounded := fmt.Sprintf("(SELECT count(*) FROM (SELECT 1 FROM %s %s LIMIT %s + 1) %s)", s.rootRef(t, inner), inner, threshold, s.alias("b"))
 	est := s.alias("e")
-	return fmt.Sprintf("(SELECT CASE WHEN %s.n <= %s THEN %s.n ELSE greatest(%s, %s + 1) END FROM (SELECT %s AS n) %s)",
-		est, threshold, est, planned, threshold, bounded, est), nil
+	return fmt.Sprintf("(SELECT CASE WHEN %s.n <= %s THEN %s.n ELSE greatest(%s, %s + 1) END FROM (SELECT %s AS n%s) %s)",
+		est, threshold, est, planned, threshold, bounded, evalOnce, est), nil
 }
 
 // countSQL renders the total-count subquery over the same FROM/WHERE (the

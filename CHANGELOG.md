@@ -12,6 +12,27 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Added
+
+- A function tagged `@filterable`, `@sortable`, `@behavior +filterBy` or
+  `+orderBy` that cannot be filtered or ordered by is logged as a warning at
+  build, with the reason.
+- `@foreignKey` on a composite type, which has no effect in pdbr, is logged as
+  a warning at build.
+
+### Changed
+
+- Schema caches from earlier versions are rejected (catalog format 11);
+  regenerate with `pdbr schema dump`.
+
+### Fixed
+
+- A stable function returning a composite, a row or an array of geometries is
+  called once per row. PostgreSQL merged the subquery meant to do so into the
+  query and called the function once per member.
+- `Prefer: count=estimated` runs its bounded count once instead of up to three
+  times.
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

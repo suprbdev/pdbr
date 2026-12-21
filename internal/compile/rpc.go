@@ -192,7 +192,7 @@ func (s *stmt) rpcValue(rpc *api.RPC, call string) (*Statement, error) {
 			return nil, err
 		}
 	}
-	return &Statement{SQL: fmt.Sprintf("SELECT %s AS data\nFROM (SELECT %s AS v) AS __fn", expr, call), Shape: shape}, nil
+	return &Statement{SQL: fmt.Sprintf("SELECT %s AS data\nFROM (SELECT %s AS v%s) AS __fn", expr, call, evalOnce), Shape: shape}, nil
 }
 
 // rpcSetOfValues compiles SETOF <scalar> / SETOF <composite> (or a domain
