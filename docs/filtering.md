@@ -42,6 +42,9 @@ compile time (`400 invalid_filter` when it does not parse) and passed as
 | `isdistinct` | `IS DISTINCT FROM $n` (`not.isdistinct` → `NOT (… IS DISTINCT FROM $n)`) | wherever `eq` applies |
 | `like`, `ilike` | `LIKE $n`, `ILIKE $n`; `*` in the value → `%` | text |
 | `sw`, `ew` | `LIKE $n \|\| '%'`, `LIKE '%' \|\| $n` — operand fully escaped | text |
+| `co` | `LIKE '%' \|\| $n \|\| '%'` (contains) — operand fully escaped | text |
+| `isw`, `iew`, `ico` | `sw`, `ew`, `co` ignoring case (`ILIKE`) — operand fully escaped | text |
+| `ieq` | `lower(col) = lower($n)` | text |
 | `match`, `imatch` | `~ $n`, `~* $n` — POSIX regular expression | text |
 | `op(any).{a,b}`, `op(all).{a,b}` | `op ANY($n)`, `op ALL($n)` (typed array param) for `eq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `match`, `imatch` — see [Modifiers](#modifiers-any-and-all) | scalars, enums (not arrays) |
 | `cs`, `cd`, `ov` | `@>`, `<@`, `&&` | arrays (`{a,b}` literal); `cs`/`cd` also jsonb (JSON literal); ranges, hstore, ltree, inet — see [contrib.md](contrib.md) |
@@ -62,14 +65,23 @@ type that does not support it (e.g. `like` on `int4`, `eq` on geometry) →
 
 - `like`/`ilike`: `*` is translated to `%`; a literal `%` is passed through
   (URL-encode it as `%25`).
-- `sw`/`ew`: the operand is escaped (`%`, `_`, `\`) so it always matches
-  literally; the wildcard is added in SQL. Prefer these over `like` when the
-  value comes from user input.
+- `sw`/`ew`/`co` (starts with, ends with, contains) and their case-insensitive
+  forms `isw`/`iew`/`ico`: the operand is escaped (`%`, `_`, `\`) so it always
+  matches literally, `*` included; the wildcard is added in SQL. Prefer these
+  over `like`/`ilike` when the value comes from user input:
+  `title=ico.100%25` finds the text `100%`.
+- `ieq`: equality ignoring case, of the whole value; no character is special.
+
+On a `text` column a `pg_trgm` index (`USING gin (title gin_trgm_ops)`) serves
+all of them except `ieq`, which an index on `lower(col)` serves. That index does not
+make the column filterable under `filters.indexed_only`: list the column in
+`filters.allow_columns` or index the column itself. On `citext` columns every
+text operator ignores case.
 
 As built: `_` inside `like`/`ilike` values is passed through as the SQL
 single-character wildcard (PostgREST behaviour) and a literal `%` passes
 through too — only `*` is translated (`compile.likePattern`); escape `_` as
-`\_` to match literally. `sw`/`ew` operands are fully escaped
+`\_` to match literally. `sw`/`ew`/`co` and `isw`/`iew`/`ico` operands are fully escaped
 (`compile.escapeLike`: `\`, `%`, `_`).
 
 ### Regular expressions: `match`, `imatch`
@@ -149,7 +161,7 @@ the column or keep the timeout tight when serving untrusted callers.
 A filter key may continue a `json`/`jsonb` or array column with a JSON path
 (as in `select=`): `->>` compares the value as **text** (every text operator:
 `eq`, `neq`, `gt`…`lte`, `in`, `is`, `isdistinct`, `like`, `ilike`, `sw`,
-`ew`), `->` compares it as **jsonb** (`eq`, `neq`, `gt`…`lte`, `isdistinct`
+`ew`, `co`, `isw`, `iew`, `ico`, `ieq`), `->` compares it as **jsonb** (`eq`, `neq`, `gt`…`lte`, `isdistinct`
 and `in` with JSON operands, `cs`/`cd` with a JSON literal, `hk`, `jpe`,
 `jpm`, `is.null`):
 
@@ -346,7 +358,8 @@ Errors are RFC 9457 problem documents; see [api.md](api.md#limits-and-errors).
 - Short op names match PostgREST (`eq`, `neq`, `gt`, `like`, `match`,
   `imatch`, `cs`, `ov`, `isdistinct`, `fts`/`plfts`/`phfts`/`wfts` with
   `(config)`, the range ops `sl`/`sr`/`nxr`/`nxl`/`adj`, the `any`/`all`
-  modifiers, …) but pdbr adds `sw`/`ew` (escaped prefix/suffix), `hk`,
+  modifiers, …) but pdbr adds `sw`/`ew`/`co` (escaped prefix/suffix/substring) with
+  `isw`/`iew`/`ico`, `ieq`, `hk`,
   `jpe`/`jpm`, the trigram/hstore/ltree/inet words of
   [contrib.md](contrib.md), and the spatial and relation vocabularies;
   full-text search applies to `tsvector` and text columns only (not
@@ -378,7 +391,8 @@ semantics under short URL names:
 | `in`, `notIn` | `in.(…)`, `not.in.(…)` |
 | `isNull: true/false` | `is.null`, `not.is.null` |
 | `like`, `likeInsensitive` | `like`, `ilike` (`*` → `%`) |
-| `startsWith`, `endsWith` | `sw`, `ew` |
+| `startsWith`, `endsWith`, `includes` | `sw`, `ew`, `co` |
+| `startsWithInsensitive`, `endsWithInsensitive`, `includesInsensitive`, `equalToInsensitive` | `isw`, `iew`, `ico`, `ieq` |
 | `contains`, `containedBy`, `overlaps` | `cs`, `cd`, `ov` |
 | `containsKey`, `pathExists`, `pathMatch` | `hk`, `jpe`, `jpm` |
 | `and: []`, `or: []`, `not: {}` | `and=(…)`, `or=(…)`, `not.and=(…)`/`not.or=(…)` |

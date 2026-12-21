@@ -107,7 +107,7 @@ These shipped features are outside the 1.0 compatibility promise: they may chang
 - [x] `{col}=[not.]{op}.{value}` grammar; unknown column → 400 `unknown_column`; unknown op → 400 `invalid_filter` (new)
 - [x] Scalar operators: `eq neq gt gte lt lte in is` (`is.null|true|false`) (parity)
 - [x] `in.(a,b,"c,d")` / `not.in.(…)` → `= ANY($n)` / `<> ALL($n)` (parity)
-- [x] Text operators: `like ilike sw ew` (`*` → `%`; `sw`/`ew` operands escaped) (parity)
+- [x] Text operators: `like ilike` (`*` → `%`), `sw ew co isw iew ico` (starts with, ends with, contains; operands escaped) and `ieq` (parity)
 - [x] Regular expressions `match` (`~`) and `imatch` (`~*`), citext through its own operators (parity)
 - [x] `any`/`all` modifiers on `eq gt gte lt lte like ilike match imatch` (`col=like(any).{a*,b*}` → `LIKE ANY($n)`) (parity)
 - [x] Array operators: `cs cd ov` (`{a,b}` literal) (parity)

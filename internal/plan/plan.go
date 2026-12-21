@@ -431,9 +431,9 @@ type Not struct{ Term Expr }
 //     []any of element values for array columns.
 //   - in: []any of element values (never nil; may be empty).
 //   - is: nil for is.null, bool for is.true / is.false.
-//   - like/ilike/sw/ew: the raw string operand (the compiler translates *
-//     to % for like/ilike and escapes sw/ew); match/imatch: the raw POSIX
-//     regular expression.
+//   - like/ilike, sw/ew/co, isw/iew/ico, ieq: the raw string operand (the
+//     compiler translates * to % for like/ilike and escapes the sw/ew/co
+//     forms); match/imatch: the raw POSIX regular expression.
 //   - any/all modifier (Mod): []any of the values the operator alone
 //     would take.
 //   - cs/cd/ov: []any for array columns, JSON text (string) for jsonb.
@@ -523,6 +523,11 @@ const (
 	OpIMatch Op = "imatch"
 	OpSw     Op = "sw"
 	OpEw     Op = "ew"
+	OpCo     Op = "co"
+	OpISw    Op = "isw"
+	OpIEw    Op = "iew"
+	OpICo    Op = "ico"
+	OpIEq    Op = "ieq"
 	OpCs     Op = "cs"
 	OpCd     Op = "cd"
 	OpOv     Op = "ov"

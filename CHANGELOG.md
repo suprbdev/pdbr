@@ -12,6 +12,13 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Added
+
+- Text filters `co` (contains), its case-insensitive form `ico`, `isw` and `iew`
+  (`sw` and `ew` ignoring case) and `ieq` (equal ignoring case), on text and
+  `citext` columns. `co`, `ico`, `isw` and `iew` escape `%`, `_` and `\` in the
+  operand. See [Text patterns](docs/filtering.md#text-patterns).
+
 ## [1.4.0] - 2026-12-21
 
 ### Added
