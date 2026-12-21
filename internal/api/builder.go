@@ -612,6 +612,10 @@ func enumDescription(e *introspect.Enum) string {
 	return desc + strings.Join(lines, "\n")
 }
 
+// EnumTableSuffix ends the OpenAPI schema name of the enum of an @enum table
+// that is a resource too (@behavior +*), whose schema has the plain name.
+const EnumTableSuffix = "_enum"
+
 func (b *Builder) addEnums() {
 	enums := append([]*introspect.Enum(nil), b.Catalog.Enums...)
 	sort.SliceStable(enums, func(i, j int) bool {
@@ -622,7 +626,11 @@ func (b *Builder) addEnums() {
 	})
 	for _, e := range enums {
 		out := &Enum{Enum: e, Description: enumDescription(e)}
-		out.Name = b.claimOpenAPIName(b.typeSchemaName(e.Schema, e.Name), "enum "+e.Schema+"."+e.Name)
+		name := e.Name
+		if b.Catalog.HasEnumTable(e) {
+			name += EnumTableSuffix
+		}
+		out.Name = b.claimOpenAPIName(b.typeSchemaName(e.Schema, name), "enum "+e.Schema+"."+e.Name)
 		for _, v := range e.Values {
 			out.Values = append(out.Values, b.Inflect(inflect.KindEnumValue, coreinflect.Input{Schema: e.Schema, Enum: e.Name, Value: v}))
 		}

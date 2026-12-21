@@ -438,3 +438,59 @@ func TestSmartCommentsV5Tags(t *testing.T) {
 		t.Errorf("ItemKind schema = %v", s)
 	}
 }
+
+// TestReadableEnumTable covers "@behavior +*" on an @enum table: the table is
+// a resource next to its enum, and referencing columns are typed as the enum
+// while keeping their relation.
+func TestReadableEnumTable(t *testing.T) {
+	isolatedSchema(t, "sc_units",
+		`CREATE TABLE sc_units.unit (code text PRIMARY KEY, label text NOT NULL, factor int NOT NULL)`,
+		`COMMENT ON TABLE sc_units.unit IS E'@enum\n@behavior +* -delete\nA unit of length.'`,
+		`INSERT INTO sc_units.unit VALUES ('m', 'Metre', 1), ('km', 'Kilometre', 1000)`,
+		`CREATE TABLE sc_units.items (id int PRIMARY KEY, unit text REFERENCES sc_units.unit)`,
+		`INSERT INTO sc_units.items VALUES (1, 'km'), (2, 'm')`,
+		`CREATE FUNCTION sc_units.unit_title(u sc_units.unit) RETURNS text STABLE LANGUAGE sql AS $$ SELECT u.label || ' (' || u.code || ')' $$`,
+		`CREATE FUNCTION sc_units.largest() RETURNS sc_units.unit STABLE LANGUAGE sql AS $$ SELECT * FROM sc_units.unit ORDER BY factor DESC LIMIT 1 $$`,
+	)
+	srv := testServer(t, func(c *config.Config) {
+		c.Schema.Schemas = []string{"sc_units"}
+		c.Filters.IndexedOnly = false
+	}).URL
+
+	doc := openAPIDoc(t, srv)
+	if s := schemaOf(doc, "unit"); s == nil || s["type"] != "object" {
+		t.Errorf("unit schema = %v", s)
+	}
+	if s := schemaOf(doc, "unit_enum"); s == nil || len(s["enum"].([]any)) != 2 {
+		t.Errorf("unit_enum schema = %v", s)
+	}
+	var item row
+	getJSON(t, srv+"/api/items/1?select=unit,embed:unit(code,title)", &item)
+	if embed, _ := item["embed"].(map[string]any); item["unit"] != "km" || embed["title"] != "Kilometre (km)" {
+		t.Errorf("item = %v", item)
+	}
+	wantIDs(t, srv, "items?select=id&unit=eq.km", []int{1})
+	wantIDs(t, srv, "items?select=id&unit.factor=eq.1", []int{2})
+	var units []row
+	getJSON(t, srv+"/api/unit?select=code,items(id)&order=code", &units)
+	if len(units) != 2 || units[0]["code"] != "km" || len(units[0]["items"].([]any)) != 1 {
+		t.Errorf("units = %v", units)
+	}
+	var largest row
+	getJSON(t, srv+"/api/rpc/largest", &largest)
+	if largest["label"] != "Kilometre" {
+		t.Errorf("largest = %v", largest)
+	}
+	res, body := get(t, srv+"/api/items?unit=eq.mile")
+	if res.StatusCode != 400 {
+		t.Errorf("unknown enum value: %d %s", res.StatusCode, body)
+	}
+	var updated row
+	sendJSON(t, "PATCH", srv+"/api/unit/m", `{"label": "Meter"}`, 200, &updated)
+	if updated["label"] != "Meter" {
+		t.Errorf("updated = %v", updated)
+	}
+	if res, _ := send(t, "DELETE", srv+"/api/unit/m", "", nil); res.StatusCode != 405 {
+		t.Errorf("-delete ignored: DELETE = %d", res.StatusCode)
+	}
+}

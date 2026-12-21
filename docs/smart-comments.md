@@ -42,7 +42,8 @@ Parsing rules (`pdbcore/smarttags.Parse`):
   bare `@omit`, and unlike in PostGraphile a later `+` token does not re-enable
   part of the object. `+filterBy` and `+orderBy` opt a foreign key or computed
   column in like `@filterable`, and the contract tokens are `±contract:<name>`
-  (see [Contracts](#contracts)).
+  (see [Contracts](#contracts)). `+*` on an `@enum` table keeps the table
+  readable (see [Keeping the table](#keeping-the-table)).
   The older `-filter` and `-order` still work but are deprecated.
 - Unknown `@omit` actions (`@omit reed`) and unknown `@behavior` tokens are
   ignored with a build-time warning naming the object and the token, and a
@@ -86,6 +87,7 @@ Disable everything with `plugins.disabled: [smart_comments]` (see
 | `@anyelement t` / `@anycompatible t` | function | concrete type of a polymorphic signature: the function becomes an RPC typed with `t` |
 | `@enumName X` | `@enum` table, enum | OpenAPI schema name, in preference to `@name` |
 | `@behavior -tokens` | any of the above | aliases for `@omit` actions; `-*` is a bare `@omit` |
+| `@behavior +*` | `@enum` table | the resource stays, next to the enum |
 | `@behavior +filterBy` / `+orderBy` | FK, computed | same as `@filterable` in the opt-in modes of advanced_filters |
 
 ## Tag reference
@@ -224,7 +226,8 @@ and `GET /events?type_code=eq.meetup`, `POST /events {"name": "…",
   (`meetup` stays `meetup`; there is no case mapping in pdbr).
 - **Descriptions** come from a column commented `@enumDescription`, falling
   back to a column named `description`.
-- The enum table itself **disappears from the API** (no routes, no schema),
+- Unless [kept](#keeping-the-table), the enum table itself **disappears from
+  the API** (no routes, no schema),
   and every single-column foreign key referencing the value column types its
   local column with the enum schema; those FKs generate no embed keys or
   relation filters.
@@ -241,6 +244,28 @@ column; adding a row is DDL-adjacent — watch mode (or a restart) picks it up
 like any other schema change. Like `@costMultiplier`, the tag is applied
 during introspection (`pdbcore/introspect`) and therefore works even with the
 `smart_comments` plugin disabled.
+
+### Keeping the table
+
+A lookup table that also carries labels, units or a sort order can stay
+readable next to its enum with PostGraphile V5's `@behavior +*`:
+
+```sql
+COMMENT ON TABLE unit IS E'@enum\n@behavior +* -insert -update -delete';
+```
+
+`GET /items?select=name,unit,info:unit(label,factor)` then embeds the row.
+
+- The table keeps its routes, embeds and relation filters, as without `@enum`.
+  The other tags apply to it as usual; a bare `@omit` or `-*` hides it and
+  leaves the enum.
+- Columns referencing it are still typed and validated as the enum. The
+  table's own value column stays a plain string.
+- The resource has the plain schema name, so the enum's takes an `_enum`
+  suffix (`unit`, `unit_enum`) unless `@enumName` gives it another name.
+- A row added through the API becomes an enum value only at the next
+  introspection (watch mode or a restart), so consider leaving the write
+  methods out as above.
 
 ## Tuning advanced_filters per object
 

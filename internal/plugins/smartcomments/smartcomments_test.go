@@ -688,6 +688,45 @@ func TestEnumName(t *testing.T) {
 	}
 }
 
+// keepEnumTable puts the fixture's event_type @enum table back in the catalog,
+// as introspection leaves it with "@behavior +*".
+func keepEnumTable(c *introspect.Catalog, comment string) {
+	c.EnumByRef("public.event_type").Comment = comment
+	c.Tables = append(c.Tables, &introspect.Table{
+		Schema: "public", Name: "event_type", Kind: introspect.RelTable, Comment: comment,
+		Columns: []*introspect.Column{
+			{Name: "code", Position: 1, PGType: "text", TypeSchema: "pg_catalog", BaseTypeSchema: "pg_catalog", NotNull: true},
+		},
+		PrimaryKey: &introspect.Constraint{Name: "event_type_pkey", Columns: []string{"code"}},
+		Privileges: introspect.Privileges{Select: true},
+	})
+}
+
+// TestKeptEnumTableNames: the enum of a readable @enum table never shares the
+// schema name of the table's resource.
+func TestKeptEnumTableNames(t *testing.T) {
+	for _, tc := range []struct{ tags, resource, enum string }{
+		{"", "event_type", "event_type_enum"},
+		{"@name kinds", "kinds", "kinds_enum"},
+		{"@enumName EventKind", "event_type", "EventKind"},
+		{"@enumName event_type", "event_type", "event_type_enum"},
+	} {
+		b := build(t, func(c *introspect.Catalog) {
+			keepEnumTable(c, "@enum\n@behavior +*\n"+tc.tags)
+		})
+		schemas := b.OpenAPI.Components.Schemas
+		if s := schemas[tc.resource]; s == nil || s.Type != "object" {
+			t.Errorf("%q: resource schema %s = %+v", tc.tags, tc.resource, s)
+		}
+		if s := schemas[tc.enum]; s == nil || len(s.Enum) != 3 {
+			t.Errorf("%q: enum schema %s = %+v", tc.tags, tc.enum, s)
+		}
+		if ref := schemas["events"].Properties["type_code"].Ref; ref != "#/components/schemas/"+tc.enum {
+			t.Errorf("%q: type_code ref = %q", tc.tags, ref)
+		}
+	}
+}
+
 func TestDescriptionsStripped(t *testing.T) {
 	b := build(t, func(c *introspect.Catalog) {
 		table(c, "posts").Comment = "@omit delete\n\n@name articles\nAll the posts.\nSecond line."
