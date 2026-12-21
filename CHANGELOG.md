@@ -12,6 +12,8 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-21
+
 ### Added
 
 - `App.Authenticate` and `App.RunAs`: a custom route of an embedding program
