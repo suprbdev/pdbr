@@ -575,6 +575,7 @@ func (a *App) buildServer(ctx context.Context) (httpServer, error) {
 	if err := a.Connect(ctx); err != nil {
 		return nil, err
 	}
+	a.logPool(ctx)
 	if len(a.Config.Contracts) > 0 {
 		return a.buildContractServer(ctx, cat, bootHash, authn)
 	}
@@ -703,4 +704,22 @@ func (a *App) startWatch(ctx context.Context, bootHash string, rebuild func(cont
 		<-done
 	})
 	a.watchMu.Unlock()
+}
+
+// logPool logs the pool size next to the server's connection limits, and
+// warns when the pool is larger than they allow.
+func (a *App) logPool(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	l, err := pgexec.ReadConnectionLimits(ctx, a.pool)
+	size := int(a.pool.Config().MaxConns)
+	if err != nil {
+		a.Log.Info("database pool", "max_conns", size, "limits_error", err.Error())
+		return
+	}
+	a.Log.Info("database pool", "max_conns", size, "server_max_connections", l.MaxConnections,
+		"reserved_connections", l.Reserved, "role_connection_limit", l.RoleLimit, "connections_in_use", l.InUse)
+	for _, w := range pgexec.PoolWarnings(size, l) {
+		a.Log.Warn(w)
+	}
 }

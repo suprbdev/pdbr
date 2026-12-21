@@ -12,6 +12,13 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Added
+
+- `pdbr serve` logs the pool size next to the server's `max_connections`, its
+  reserved connections and the login role's connection limit, and warns when
+  the pool is larger than they allow.
+- `docs/deployment.md`: how to size `database.max_conns`.
+
 ## [1.6.0] - 2026-12-21
 
 ### Changed

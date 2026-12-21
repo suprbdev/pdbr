@@ -134,7 +134,8 @@ strings in intermediary log formats.
   pg:57014`). Set both to fit your workload; keep the statement timeout
   below the request timeout so a slow statement fails with a database error
   before the request is cut off.
-- Resource limits: `database.max_conns` bounds the pool; each request uses
+- Resource limits: `database.max_conns` bounds the pool (see
+  [Resource sizing](#resource-sizing)); each request uses
   at most one connection. `limits.max_page_size`, `limits.max_cost`,
   `limits.max_depth` and `limits.max_body_bytes` bound the cost of a
   single request.
@@ -214,6 +215,20 @@ database's connection budget (or put a pooler in front of the database).
 The OpenAPI document and the router table are built once per catalog and
 shared read-only across requests.
 
+- **Connection pool (`database.max_conns`).** The pool, not the CPU of
+  pdbr, limits most deployments: each running request holds a connection, and
+  the default of 10 keeps at most 10 database cores busy per instance. Size it
+  from the database:
+  - Count connections across all replicas: the pool size times the number of
+    pdbr instances. Aim for one to two per database core (vCPU). Beyond that,
+    queries mostly wait for each other inside the database.
+  - Stay below `max_connections` less its reserved connections and what other
+    clients use. pdbr logs the pool size and those limits at startup, and warns
+    when the pool is larger than the server or the login role allows.
+  - Check under real traffic. `pdbr_db_pool_empty_acquire_wait_seconds_total`
+    rising while the database has idle CPU means the pool is too small. A busy
+    database means it is large enough: a larger pool then adds only
+    contention.
 - **`GOMAXPROCS` and container CPU limits.** In containers with a cgroup CPU
   quota (Kubernetes `limits.cpu`, Docker `--cpus`), Go 1.25+ sets `GOMAXPROCS`
   to the quota rounded up, but never below 2. At one CPU or less, `pdbr serve`

@@ -70,7 +70,7 @@ See [cli.md](cli.md) for details.
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `database.url` | string | — | required; standard `PG*` env vars are honoured when empty |
-| `database.max_conns` | int | 10 | maximum pooled connections; each request uses at most one; `0` uses the pgx pool default, negative is an error |
+| `database.max_conns` | int | 10 | maximum pooled connections; each request uses at most one; `0` uses the pgx pool default, negative is an error. Size it from the database ([deployment.md](deployment.md#resource-sizing)) |
 | `database.connect_timeout` | duration | `10s` | timeout for establishing a connection; must be positive |
 | `database.statement_timeout` | duration | `25s` | per-statement timeout on every request (`0` disables); expiry → `504 pg:57014`. Keep it below `server.request_timeout` (`30s`) so a slow statement fails with a database timeout the client can act on before the request itself is cut off |
 | `server.addr` | string | `:8080` | listen address |
