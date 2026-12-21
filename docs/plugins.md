@@ -254,8 +254,8 @@ are `plugins.settings.advanced-filters` / `nested-mutations` (see
 | `advanced_filters.relations` | `true` | relation filters (`rel.col=op.v`, `rel!none.`, `rel!every.`, `rel=exists.`) |
 | `advanced_filters.computed` | `true` | filtering and ordering on computed columns (follows `schema.functions`) |
 | `advanced_filters.relation_order` | `true` | ordering by a related column (`order=rel(col).asc`); off when `relations` is |
-| `advanced_filters.relations_opt_in` | `false` | only FKs tagged `@filterable` / `@sortable` get relation filters and ordering |
-| `advanced_filters.computed_opt_in` | `false` | only computed functions tagged `@filterable` / `@sortable` get filters and ordering |
+| `advanced_filters.relations_opt_in` | `false` | only FKs tagged `@filterable` / `@sortable` (or `@behavior +filterBy` / `+orderBy`) get relation filters and ordering |
+| `advanced_filters.computed_opt_in` | `false` | only computed functions tagged `@filterable` / `@sortable` (or `@behavior +filterBy` / `+orderBy`) get filters and ordering |
 | `postgis.filters` | `true` | spatial filter operators (`st_*`, `bbox_*`), raster `st_intersects` |
 | `postgis.derived` | `true` | `~<col>_area`, `~<col>_centroid`, …, raster `~<col>_width`, `~<col>_value`, … pseudo-columns |
 | `postgis.ordering` | `true` | `order=<col>.st_distance` and `~<col>_st_distance` with `~near=` |

@@ -10,7 +10,6 @@ import (
 	"context"
 	"log/slog"
 	"sort"
-	"strings"
 
 	coreinflect "github.com/suprbdev/pdbcore/inflect"
 	"github.com/suprbdev/pdbcore/introspect"
@@ -69,12 +68,12 @@ func (p *Plugin) Inflect(kind coreinflect.Kind, in coreinflect.Input, next corei
 	case inflect.KindFieldName:
 		in.Column = ix.RenamedColumn(in.Schema, in.Table, in.Column)
 	case inflect.KindRelationForward:
-		if name := p.constraintTags(in).First("fieldName"); name != "" {
+		if name := ix.Constraint(in.ConstraintSchema, in.ConstraintTable, in.Constraint).First("fieldName"); name != "" {
 			return name
 		}
 		in.Table = ix.RenamedTable(in.Schema, in.Table)
 	case inflect.KindRelationBackward:
-		if name := p.constraintTags(in).First("foreignFieldName"); name != "" {
+		if name := ix.Constraint(in.ConstraintSchema, in.ConstraintTable, in.Constraint).First("foreignFieldName"); name != "" {
 			return name
 		}
 		in.Columns = ix.RenamedColumns(in.Schema, in.Table, in.Columns)
@@ -85,32 +84,6 @@ func (p *Plugin) Inflect(kind coreinflect.Kind, in coreinflect.Input, next corei
 		}
 	}
 	return next(kind, in)
-}
-
-// constraintTags resolves an FK's tags. Constraints are indexed under the
-// referencing table's schema; the forward kind carries the referenced
-// table's schema instead, so a cross-schema FK falls back to a unique
-// suffix match.
-func (p *Plugin) constraintTags(in coreinflect.Input) smarttags.Tags {
-	ix := p.Index()
-	if tags := ix.Constraint(in.Schema, in.Constraint); tags != nil {
-		return tags
-	}
-	if in.Constraint == "" {
-		return nil
-	}
-	var hit smarttags.Tags
-	n := 0
-	for k, tags := range ix.Constraints {
-		if strings.HasSuffix(k, "."+in.Constraint) {
-			hit = tags
-			n++
-		}
-	}
-	if n == 1 {
-		return hit
-	}
-	return nil
 }
 
 // ---- APIHook ----
@@ -142,7 +115,11 @@ func (p *Plugin) TransformAPI(_ context.Context, b *api.Builder) error {
 	}
 	for _, key := range sortedKeys(b.Enums) {
 		e := b.Enums[key]
-		if name := p.Index().Enum(e.Enum.Schema, e.Enum.Name).First("name"); name != "" {
+		name := p.Index().ExactEnumName(e.Enum.Schema, e.Enum.Name)
+		if name == "" {
+			name = p.Index().Enum(e.Enum.Schema, e.Enum.Name).First("name")
+		}
+		if name != "" {
 			b.RenameEnum(e, name)
 		}
 	}
@@ -249,7 +226,7 @@ func (p *Plugin) applyColumnTags(b *api.Builder, r *api.Resource) {
 func (p *Plugin) applyConstraintTags(b *api.Builder, r *api.Resource) {
 	t := r.Table
 	for _, fk := range t.ForeignKeys {
-		tags := p.Index().Constraint(t.Schema, fk.Name)
+		tags := p.Index().Constraint(t.Schema, t.Name, fk.Name)
 		if tags == nil {
 			continue
 		}

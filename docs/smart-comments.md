@@ -38,8 +38,11 @@ Parsing rules (`pdbcore/smarttags.Parse`):
 - `@behavior` (PostGraphile V5 style) contributes its **negative** omit
   tokens, mapped onto `@omit` actions (matched case-insensitively):
   `-insert` → `create`, `-update` → `update`, `-delete` → `delete`,
-  `-select` → `read`, `-filterBy` → `filter`, `-orderBy` → `order`, and the
-  contract tokens (`±contract:<name>`, see [Contracts](#contracts)).
+  `-select` → `read`, `-filterBy` → `filter`, `-orderBy` → `order`; `-*` is a
+  bare `@omit`, and unlike in PostGraphile a later `+` token does not re-enable
+  part of the object. `+filterBy` and `+orderBy` opt a foreign key or computed
+  column in like `@filterable`, and the contract tokens are `±contract:<name>`
+  (see [Contracts](#contracts)).
   The older `-filter` and `-order` still work but are deprecated.
 - Unknown `@omit` actions (`@omit reed`) and unknown `@behavior` tokens are
   ignored with a build-time warning naming the object and the token, and a
@@ -81,7 +84,9 @@ Disable everything with `plugins.disabled: [smart_comments]` (see
 | `@enum` / `@enumDescription` | table / column | lookup table becomes an OpenAPI enum; resource disappears |
 | `@costMultiplier n` | FK | cost estimate for the backward embed |
 | `@anyelement t` / `@anycompatible t` | function | concrete type of a polymorphic signature: the function becomes an RPC typed with `t` |
-| `@behavior -tokens` | any of the above | aliases for `@omit` actions |
+| `@enumName X` | `@enum` table, enum | OpenAPI schema name, in preference to `@name` |
+| `@behavior -tokens` | any of the above | aliases for `@omit` actions; `-*` is a bare `@omit` |
+| `@behavior +filterBy` / `+orderBy` | FK, computed | same as `@filterable` in the opt-in modes of advanced_filters |
 
 ## Tag reference
 
@@ -133,7 +138,7 @@ keeps its `components.schemas` entry), and `PUT` needs both `create` and
 | `@omit filter` on a foreign key | Keep the embed keys, drop the relation filter (both directions). |
 | `@omit order` on a foreign key | Keep the embed keys, drop related-column ordering (`order=users(name).asc`). |
 | `@fieldName <name>` / `@foreignFieldName <name>` | Exact relation keys for the forward / backward side. They replace the default table-name keys in `select=` embeds, filter and order paths, and nested-mutation body keys, and make a `!hint` unnecessary even when the relation is ambiguous. Applied through the shared naming pipeline, so `advanced_filters` and `nested_mutations` see the same key. |
-| `@filterable` on a foreign key | Opt the relation into filtering when `advanced_filters` runs in opt-in mode (below). |
+| `@filterable` (aliases `@sortable`, `@behavior +filterBy`, `@behavior +orderBy`) on a foreign key | Opt the relation into filtering when `advanced_filters` runs in opt-in mode (below). |
 | `@costMultiplier <n>` on a foreign key | Expected rows per parent on the backward side, used by the cost estimator instead of the requested `limit`. See [Cost estimation for recursive relations](#cost-estimation-for-recursive-relations). |
 | `@omit` on a unique constraint | Remove the generated `/{table}/by/{cols}/…` route (and its OpenAPI path); filtering is unaffected (the backing index remains). |
 
@@ -153,7 +158,7 @@ nested create becomes `POST /posts {"title": "…", "author": {"connect": {"id":
 | `@name <new_name>` | Rename the RPC path segment (`/rpc/new_name`) or the computed column key. |
 | `@deprecated [reason]` | `deprecated: true` on the RPC operations, or on the computed column's OpenAPI property. |
 | `@omit filter` / `@omit order` on a computed column | Keep the field in `select=`, drop its `advanced_filters` filter param / `order=` value. |
-| `@filterable` (alias `@sortable`) | Opt the computed column in when `advanced_filters` runs in opt-in mode. |
+| `@filterable` (aliases `@sortable`, `@behavior +filterBy`, `@behavior +orderBy`) | Opt the computed column in when `advanced_filters` runs in opt-in mode. |
 | `@anyelement <type>` / `@anycompatible <type>` | Resolve a polymorphic function: its `anyelement` family (`anyarray`, `anyrange`, … derived from it) or `anycompatible` family takes `<type>` (`@anyelement integer`, `@anycompatible numeric`, `@anyelement public.mood`), so it becomes callable; without it the function is skipped. See [rpc.md](rpc.md#polymorphic-functions). |
 
 ### Enums (`COMMENT ON TYPE`)
@@ -161,6 +166,7 @@ nested create becomes `POST /posts {"title": "…", "author": {"connect": {"id":
 | Tag | Effect |
 |---|---|
 | `@name <new_name>` | Rename the OpenAPI enum schema (`components.schemas.<new_name>`). Values are always the verbatim pg labels. |
+| `@enumName <name>` | PostGraphile V5's spelling, usually on an `@enum` table; wins over `@name`. Outside the first configured schema both names keep the `<schema>.` prefix. |
 
 ### Contracts
 

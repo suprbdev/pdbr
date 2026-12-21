@@ -243,6 +243,34 @@ func TestOptInModes(t *testing.T) {
 	}
 }
 
+func TestOptInBehaviorTokens(t *testing.T) {
+	settings := Settings{Relations: true, Computed: true, RelationOrder: true, RelationsOptIn: true, ComputedOptIn: true}
+	for _, tc := range []struct {
+		comment               string
+		filterable, orderable bool
+	}{
+		{"@behavior +filterBy", true, true},
+		{"@behavior +orderBy", true, true},
+		{"@behavior +filterBy -orderBy", true, false},
+		{"@behavior -filterBy +orderBy", false, true},
+		{"@behavior -* +filterBy", false, false},
+		{"@behavior +select", false, false},
+	} {
+		cat := testutil.FixtureCatalog()
+		fkComment(cat, "posts", "posts_author_id_fkey", tc.comment)
+		fnComment(cat, "users_post_count", tc.comment)
+		built := build(t, New(settings), cat, true)
+		for _, r := range []*api.Relation{rel(t, built, "users", "posts"), rel(t, built, "posts", "users")} {
+			if r.Filterable != tc.filterable || r.Orderable != tc.orderable {
+				t.Errorf("%q: %s.%s filterable=%v orderable=%v, want %v/%v", tc.comment, r.From.Path, r.Key, r.Filterable, r.Orderable, tc.filterable, tc.orderable)
+			}
+		}
+		if c := computed(t, built, "users", "post_count"); c.Filterable != tc.filterable || c.Orderable != tc.orderable {
+			t.Errorf("%q: post_count filterable=%v orderable=%v, want %v/%v", tc.comment, c.Filterable, c.Orderable, tc.filterable, tc.orderable)
+		}
+	}
+}
+
 // omitMany models the smart_comments plugin (priority 50) having removed
 // the backward embed for @omit many: the backward filter/order go with it,
 // the forward side stays.

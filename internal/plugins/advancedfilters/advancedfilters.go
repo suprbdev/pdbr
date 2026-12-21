@@ -10,7 +10,8 @@
 // pdbcore/smarttags, so it works with the smart_comments plugin disabled:
 // "@omit filter" / "@omit order" on a foreign key or computed function drop
 // that half; with relations_opt_in / computed_opt_in only objects tagged
-// "@filterable" (alias "@sortable") get any surface.
+// "@filterable" (aliases "@sortable", "@behavior +filterBy" and
+// "@behavior +orderBy") get any surface.
 package advancedfilters
 
 import (
@@ -94,11 +95,11 @@ func (p *Plugin) TransformAPI(_ context.Context, b *api.Builder) error {
 
 // omits reports which halves a comment removes: a bare @omit or the
 // filter/order actions, or — in opt-in mode — the absence of
-// @filterable/@sortable.
+// @filterable/@sortable and their @behavior spellings.
 func omits(comment string, optIn bool) (skipFilter, skipOrder bool) {
 	tags, _ := smarttags.Parse(comment)
 	actions, everything := tags.Omits()
-	optedOut := optIn && !tags.Has("filterable") && !tags.Has("sortable")
+	optedOut := optIn && !tags.Filterable() && !tags.Sortable()
 	skipFilter = everything || optedOut || actions["filter"]
 	skipOrder = everything || optedOut || actions["order"]
 	return skipFilter, skipOrder

@@ -12,6 +12,31 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Added
+
+- `@behavior +filterBy` and `+orderBy` (PostGraphile V5) opt a foreign key or
+  computed column in under `advanced_filters.relations_opt_in` /
+  `computed_opt_in`, as `@filterable` and `@sortable` do.
+- `@enumName` (PostGraphile V5) names the OpenAPI schema of an `@enum` table,
+  in preference to `@name`.
+
+### Changed
+
+- `@behavior -*` (PostGraphile V5) is a bare `@omit`: it hides the table,
+  column, constraint or function, which used to be exposed with a warning.
+  Later `+` tokens do not re-enable parts of the object and are logged as
+  ignored.
+
+### Fixed
+
+- Smart comments on constraints that share a name across tables of one schema
+  no longer apply to each other's tables. Relation keys could take another
+  table's `@fieldName` / `@foreignFieldName`, and an `@omit` on one foreign key
+  could hide the other table's relations or be lost, leaving a relation meant
+  to be hidden exposed.
+- A computed column returning `geometry` or `geography` takes the spatial
+  filter operators also when no table has a spatial column.
+
 ## [1.0.1] - 2026-12-19
 
 ### Changed

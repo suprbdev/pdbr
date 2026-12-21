@@ -80,8 +80,9 @@ func (p *Plugin) Settings() Settings {
 }
 
 // TransformAPI adds the spatial surface. Without a spatial or raster
-// column in the model it is a no-op, so routes and OpenAPI stay
-// byte-identical to a database without PostGIS.
+// column, or a computed column returning geometry or geography, in the
+// model it is a no-op, so routes and OpenAPI stay byte-identical to a
+// database without PostGIS.
 func (p *Plugin) TransformAPI(_ context.Context, b *api.Builder) error {
 	found := false
 	for _, key := range sortedKeys(b.Resources) {
@@ -108,6 +109,9 @@ func (p *Plugin) TransformAPI(_ context.Context, b *api.Builder) error {
 			if p.derived {
 				addRasterColumns(b, r, f)
 			}
+		}
+		for _, c := range r.Computed {
+			found = found || postgis.IsSpatial(c.Function.ReturnType)
 		}
 	}
 	if !found {
