@@ -12,6 +12,8 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-21
+
 ### Fixed
 
 - A list with both `distinct=` and `offset=` returned one row more than `limit`
