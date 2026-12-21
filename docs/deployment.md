@@ -216,7 +216,18 @@ shared read-only across requests.
 
 - **`GOMAXPROCS` and container CPU limits.** In containers with a cgroup CPU
   quota (Kubernetes `limits.cpu`, Docker `--cpus`), Go 1.25+ sets `GOMAXPROCS`
-  to match the quota automatically. On high-core bare-metal hosts or containers
+  to the quota rounded up, but never below 2. At one CPU or less, `pdbr serve`
+  therefore sets it to 1 itself and logs so: two busy threads would use up the
+  quota early in each 100 ms period, and the kernel would stop the process for
+  the rest. The value then stays until a restart, even if the quota is raised.
+  Setting the `GOMAXPROCS` environment variable overrides both. A program
+  embedding pdbr chooses its own (`maxprocs.FitQuota` of `pdbcore` does the
+  same).
+- **p99 far above the p50.** Check `nr_throttled` in the container's
+  `/sys/fs/cgroup/cpu.stat` first (`container_cpu_cfs_throttled_periods_total`
+  in Kubernetes metrics). If it grows under load, the process is waiting for
+  its CPU quota, not for the database: raise the limit or add replicas.
+- **Hosts without a CPU limit.** On high-core bare-metal hosts or containers
   without a CPU limit, leaving `GOMAXPROCS` unconstrained wastes CPU on Go
   scheduler spinning and can reduce throughput; set `GOMAXPROCS` to the
   concurrency budget each instance should occupy (typically 2–8, scaling
