@@ -12,6 +12,8 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-22
+
 ### Fixed
 
 - The report of `App.Tune` carries the metrics namespace (`pdbr`), so
