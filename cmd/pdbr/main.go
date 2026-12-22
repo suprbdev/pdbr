@@ -428,7 +428,7 @@ pdbr tune). It writes no file and changes nothing in the database.`,
 			if format == "json" {
 				return r.WriteJSON(cmd.OutOrStdout())
 			}
-			return r.WriteText(cmd.OutOrStdout(), "pdbr")
+			return r.WriteText(cmd.OutOrStdout(), "")
 		},
 	}
 	cmd.Flags().StringVar(&goal, "goal", "balanced", "what to aim for: balanced, throughput, latency or small")

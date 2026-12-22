@@ -49,7 +49,8 @@ func TestTune(t *testing.T) {
 		t.Errorf("pool for 10000 CPUs = %d, want it within max_connections %d", n, maxConns)
 	}
 	var b bytes.Buffer
-	if err := r.WriteText(&b, "pdbr"); err != nil || !strings.Contains(b.String(), "Lowered to fit max_connections") {
+	if err := r.WriteText(&b, ""); err != nil || !strings.Contains(b.String(), "Lowered to fit max_connections") ||
+		!strings.Contains(b.String(), "pdbr_db_pool_empty_acquire_wait_seconds_total") {
 		t.Errorf("text (%v):\n%s", err, b.String())
 	}
 }
