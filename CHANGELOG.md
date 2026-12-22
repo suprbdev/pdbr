@@ -12,6 +12,11 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- The report of `App.Tune` carries the metrics namespace (`pdbr`), so
+  `WriteText(w, "")` names the right pool metric in a program that embeds pdbr.
+
 ## [1.7.0] - 2026-12-21
 
 ### Added
