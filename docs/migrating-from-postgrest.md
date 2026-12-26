@@ -137,7 +137,9 @@ Differences to plan for:
   `response.status`, are not set. Policies or functions that read them need a
   rewrite, or a `RequestHook` Go plugin (experimental), or a gateway that turns
   them into claims (`auth.mode: headers`).
-- **`db-pre-request`** has no equivalent besides a `RequestHook` plugin.
+- **`db-pre-request`** has no equivalent in SQL. A
+  [loaded plugin](plugins.md#loading-plugins-at-startup) can refuse a request or add
+  settings before it runs.
 - **The authenticator role must inherit the request roles.** pdbr introspects
   with the connection role's own privileges, so a `NOINHERIT` authenticator
   (PostgREST's recommendation) sees no tables. Create it with the default

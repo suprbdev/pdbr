@@ -84,6 +84,7 @@ func (h *Handler) Operation(r *http.Request, m *api.Match) (*exec.Operation, err
 		Claims:   id.Claims,
 		Role:     id.Role,
 		Mutation: isMutation(r.Method, m),
+		Headers:  r.Header,
 	}, nil
 }
 
@@ -204,7 +205,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, m *api.Matc
 			w.Header().Add(k, v)
 		}
 	}
-	WriteProblemPG(w, r, xe.Status, xe.Code, xe.Detail, xe.PG)
+	writeProblem(w, r, Problem{Status: xe.Status, Code: xe.Code, Reason: xe.Reason, Detail: xe.Detail, PG: xe.PG})
 }
 
 func readMethods(rt *api.Route) string {

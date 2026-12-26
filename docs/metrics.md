@@ -101,6 +101,14 @@ metrics endpoint and paths outside every contract are not counted.
 | `pdbr_cost_limit_rejections_total` | counter | |
 | `pdbr_aggregate_requests_total` | counter | |
 
+[Loaded plugins](plugins.md#loading-plugins-at-startup) have two series, without a
+`contract` label. The histogram's buckets run from 1 µs to 100 ms.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `pdbr_plugin_calls_total` | counter | `plugin`, `hook` (`names`, `request`), `result` (`ok`, `rejected`, `error`) |
+| `pdbr_plugin_call_duration_seconds` | histogram | `plugin`, `hook` |
+
 Plus the standard `go_*` and `process_*` collectors on the default private
 registry.
 

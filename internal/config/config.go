@@ -29,23 +29,23 @@ const EnvPrefix = "PDBR_"
 
 // Config is the effective configuration.
 type Config struct {
-	Database   confx.Database                `koanf:"database"`
-	Server     Server                        `koanf:"server"`
-	OpenAPI    OpenAPI                       `koanf:"openapi"`
-	Limits     Limits                        `koanf:"limits"`
-	Schema     Schema                        `koanf:"schema"`
-	Filters    confx.Filters                 `koanf:"filters"`
-	Mutations  Mutations                     `koanf:"mutations"`
-	Aggregates Aggregates                    `koanf:"aggregates"`
-	Auth       confx.Auth                    `koanf:"auth"`
-	Roles      confx.Roles                   `koanf:"roles"`
-	Claims     confx.Claims                  `koanf:"claims"`
-	TX         TX                            `koanf:"transactions"`
-	Watch      confx.Watch                   `koanf:"watch"`
-	Errors     confx.Errors                  `koanf:"errors"`
-	Plugins    confx.Plugins[PluginSettings] `koanf:"plugins"`
-	Log        confx.Log                     `koanf:"log"`
-	Metrics    confx.Metrics                 `koanf:"metrics"`
+	Database   confx.Database `koanf:"database"`
+	Server     Server         `koanf:"server"`
+	OpenAPI    OpenAPI        `koanf:"openapi"`
+	Limits     Limits         `koanf:"limits"`
+	Schema     Schema         `koanf:"schema"`
+	Filters    confx.Filters  `koanf:"filters"`
+	Mutations  Mutations      `koanf:"mutations"`
+	Aggregates Aggregates     `koanf:"aggregates"`
+	Auth       confx.Auth     `koanf:"auth"`
+	Roles      confx.Roles    `koanf:"roles"`
+	Claims     confx.Claims   `koanf:"claims"`
+	TX         TX             `koanf:"transactions"`
+	Watch      confx.Watch    `koanf:"watch"`
+	Errors     confx.Errors   `koanf:"errors"`
+	Plugins    Plugins        `koanf:"plugins"`
+	Log        confx.Log      `koanf:"log"`
+	Metrics    confx.Metrics  `koanf:"metrics"`
 
 	Contracts []confx.Contract `koanf:"contracts" doc:"Schema contracts: named APIs for different audiences, each a subset of the full API selected by @contract / @behavior ±contract:<name> smart comments and served with its own OpenAPI document under its own base path. Entries are {name, default: include|exclude, path (default <server.base_path>/<name>)}, or bare names. When set, only the contracts are served (give one contract path: / to serve it at the root). Requires the smart_comments plugin."`
 }
@@ -104,6 +104,13 @@ type TX struct {
 type Partial struct {
 	Enabled  bool `koanf:"enabled" doc:"Let a bulk POST or PUT opt in (Prefer: partial=items) to running each element in its own savepoint, so a failing element is reported without rolling back the others. The response is then 207 with a per-element report whenever one failed. Off by default: the token is ignored, or 400 invalid_preference under handling=strict."`
 	MaxItems int  `koanf:"max_items" doc:"Most elements a bulk POST or PUT may carry when it opts in with Prefer: partial=items; each element is its own statement and savepoint, so this bounds the round trips one request makes. Larger bodies answer 413 body_too_large."`
+}
+
+// Plugins is the plugins section: the built-in plugins, and the ones loaded
+// at startup.
+type Plugins struct {
+	confx.Plugins[PluginSettings] `koanf:",squash"`
+	confx.PluginLoading           `koanf:",squash"`
 }
 
 // PluginSettings is the plugins.settings section: one typed section per
@@ -199,7 +206,10 @@ func DefaultConfig() Config {
 		TX:      TX{Isolation: "read_committed", End: "commit", Partial: Partial{MaxItems: 1000}},
 		Watch:   confx.Watch{PollInterval: 5 * time.Second, Channel: "pdbr_ddl"},
 		Errors:  confx.Errors{Detail: "prod"},
-		Plugins: confx.Plugins[PluginSettings]{Settings: DefaultPluginSettings()},
+		Plugins: Plugins{
+			Plugins:       confx.Plugins[PluginSettings]{Settings: DefaultPluginSettings()},
+			PluginLoading: confx.DefaultPluginLoading(),
+		},
 		Log:     confx.Log{Level: "info", Format: "text"},
 		Metrics: confx.DefaultMetrics(),
 	}
@@ -253,7 +263,8 @@ func (c *Config) UseConnectionIdentity() {
 }
 
 // Validate checks every rule in docs/configuration.md and reports all
-// violations together.
+// violations together, except those that take reading the files of
+// plugins.load, which pdbr.App.LoadedPlugins reports.
 func (c *Config) Validate() error {
 	var errs []string
 	errs = append(errs, confx.ValidateDatabase(c.Database)...)
@@ -272,7 +283,10 @@ func (c *Config) Validate() error {
 	}
 	errs = append(errs, confx.ValidateLog(c.Log)...)
 	errs = append(errs, confx.ValidateMetrics(c.Metrics, c.Server.Addr)...)
-	errs = append(errs, confx.ValidatePluginNames(c.Plugins.Disabled, BuiltinPlugins)...)
+	errs = append(errs, confx.ValidatePluginLoading(c.Plugins.PluginLoading)...)
+	if len(c.Plugins.Load) == 0 {
+		errs = append(errs, confx.ValidatePluginNames(c.Plugins.Disabled, BuiltinPlugins)...)
+	}
 	errs = append(errs, c.Plugins.Settings.Validate()...)
 	if len(c.Contracts) == 0 {
 		errs = append(errs, validateMetricsPath(c.Metrics, c.Server)...)

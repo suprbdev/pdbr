@@ -10,13 +10,16 @@ import (
 
 // Problem is an RFC 9457 problem-details body with pdbr's code extension.
 type Problem struct {
-	Type     string         `json:"type"`
-	Title    string         `json:"title"`
-	Status   int            `json:"status"`
-	Detail   string         `json:"detail,omitempty"`
-	Instance string         `json:"instance,omitempty"`
-	Code     string         `json:"code,omitempty"`
-	PG       map[string]any `json:"pg,omitempty"`
+	Type     string `json:"type"`
+	Title    string `json:"title"`
+	Status   int    `json:"status"`
+	Detail   string `json:"detail,omitempty"`
+	Instance string `json:"instance,omitempty"`
+	Code     string `json:"code,omitempty"`
+	// Reason is the reason a loaded plugin gave with code
+	// operation_rejected.
+	Reason string         `json:"reason,omitempty"`
+	PG     map[string]any `json:"pg,omitempty"`
 }
 
 // Stable pdbr error codes rendered by the server itself.
@@ -46,22 +49,19 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, status int, code, deta
 
 // WriteProblemPG is WriteProblem with the errors.detail=dev pg object.
 func WriteProblemPG(w http.ResponseWriter, r *http.Request, status int, code, detail string, pg map[string]any) {
-	p := Problem{
-		Type:   "about:blank",
-		Title:  http.StatusText(status),
-		Status: status,
-		Detail: detail,
-		Code:   code,
-		PG:     pg,
-	}
+	writeProblem(w, r, Problem{Status: status, Code: code, Detail: detail, PG: pg})
+}
+
+func writeProblem(w http.ResponseWriter, r *http.Request, p Problem) {
+	p.Type, p.Title = "about:blank", http.StatusText(p.Status)
 	if r != nil {
 		p.Instance = r.URL.Path
 	}
 	w.Header().Set("Content-Type", ContentTypeProblem)
-	if status == http.StatusServiceUnavailable {
+	if p.Status == http.StatusServiceUnavailable {
 		w.Header().Set("Retry-After", RetryAfterUnavailable)
 	}
-	w.WriteHeader(status)
+	w.WriteHeader(p.Status)
 	if r != nil && r.Method == http.MethodHead {
 		return
 	}

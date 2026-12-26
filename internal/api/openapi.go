@@ -626,6 +626,7 @@ func problemSchema() *Schema {
 			"detail":   {Type: "string", Description: "Human-readable message; database messages are sanitized per errors.detail."},
 			"instance": {Type: "string", Description: "Request path without the query string."},
 			"code":     {Type: "string", Description: "Stable machine-readable code: pg:<SQLSTATE> for database errors, a pdbr code otherwise."},
+			"reason":   {Type: "string", Description: "Why a plugin refused the request, in its own words; present only with code operation_rejected."},
 			"pg":       {Type: "object", Description: "PostgreSQL error detail (sqlstate, message, detail, hint, table, constraint); present only under errors.detail: dev."},
 		},
 	}

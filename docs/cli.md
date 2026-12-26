@@ -5,7 +5,8 @@ pdbr serve                                run the API server
 pdbr request METHOD PATH [flags]          one-off request, body to stdout
 pdbr schema dump|check|print              schema cache + OpenAPI tools
 pdbr config init|validate|example         configuration tools
-pdbr plugins list                         registered plugins + hooks
+pdbr plugins list                         registered and loaded plugins + hooks
+pdbr plugins inspect DIR                  what a plugin asks for, and how to load it
 pdbr tune [--goal G] [--db-cpus N] [--replicas N]   suggested server settings
 pdbr completion bash|zsh|fish|powershell  shell completion script
 pdbr --version                            print the version
@@ -288,3 +289,21 @@ $ pdbr request GET '/users?select=*,posts(*)' --print-sql > /tmp/a.sql
 $ pdbr request GET '/users?select=*,posts!inner(*)' --print-sql > /tmp/b.sql
 $ diff /tmp/a.sql /tmp/b.sql
 ```
+
+[Loaded plugins](plugins.md#loading-plugins-at-startup) follow the built-in ones, with
+the parts they have, their version, grants and the hash of their `plugin.yaml`:
+
+```console
+tenant_guard         priority=300  enabled  hooks: tags, names, request; loaded: version="1.0.0" allow=tags,names,request sha256=…
+```
+
+## pdbr plugins inspect
+
+```console
+$ pdbr plugins inspect /plugins/tenant_guard
+```
+
+Prints what the plugin in that directory asks for (tags, kinds of names, claims,
+headers, database settings) and the `plugins.load` entry that loads it. It does not
+run the plugin and needs no configuration. The entry has the hash of the files as
+they are, so check that they come from someone you trust first.

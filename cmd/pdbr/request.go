@@ -100,7 +100,7 @@ func runRequest(ctx context.Context, cfg config.Config, spec requestSpec, stdout
 				return err
 			}
 			p := server.Problem{Type: "about:blank", Title: http.StatusText(xe.Status), Status: xe.Status,
-				Detail: xe.Detail, Instance: req.URL.Path, Code: xe.Code, PG: xe.PG}
+				Detail: xe.Detail, Instance: req.URL.Path, Code: xe.Code, Reason: xe.Reason, PG: xe.PG}
 			statusLine(stderr, xe.Status)
 			b, _ := json.Marshal(p)
 			_, _ = fmt.Fprintln(stdout, string(b))

@@ -46,6 +46,14 @@ type Operation struct {
 	Role     string
 	Mutation bool
 	ForceTx  bool
+	// Headers are the headers of the HTTP request; they must not be
+	// modified.
+	Headers http.Header
+	// Settings are transaction-local settings applied besides the claims,
+	// name to value (app.tenant), which a BeforeRequest hook may add to.
+	// Names must pass pgexec.ValidateSetting; an operation that runs SQL
+	// fails otherwise.
+	Settings map[string]string
 }
 
 // Result is what execution produced.
@@ -62,6 +70,9 @@ type Error struct {
 	Status int
 	Code   string
 	Detail string
+	// Reason is why a loaded plugin refused the request, in its own words
+	// (CodeOperationRejected).
+	Reason string
 	// PG is the errors.detail=dev extension object (nil otherwise).
 	PG map[string]any
 	// Allow is set on 405 responses.
@@ -79,6 +90,8 @@ const (
 	CodeInternal    = "internal"
 	CodeTimeout     = "timeout"
 	CodeUnavailable = "unavailable"
+	// CodeOperationRejected: a loaded plugin refused the request.
+	CodeOperationRejected = "operation_rejected"
 	// CodeMaxAffectedExceeded: a PATCH / DELETE under Prefer: handling=strict,
 	// max-affected=N touched more than N rows; the transaction is rolled back.
 	CodeMaxAffectedExceeded = "max_affected_exceeded"
@@ -238,9 +251,13 @@ func (e *Executor) prepare(ctx context.Context, op *Operation) (context.Context,
 	return ctx, stmt, nil
 }
 
-// hookError renders a BeforeRequest failure: UserErrors are client-facing,
-// anything else is a 500.
+// hookError renders a BeforeRequest failure: UserErrors and Errors are
+// client-facing, anything else is a 500.
 func (e *Executor) hookError(err error) error {
+	var xe *Error
+	if errors.As(err, &xe) {
+		return xe
+	}
 	var ue *compile.UserError
 	if errors.As(err, &ue) {
 		return fromUserError(ue)
@@ -297,6 +314,7 @@ func (e *Executor) needsTx(op *Operation, stmt *compile.Statement, tz bool) bool
 		rollsBack(op) ||
 		tz ||
 		op.Role != "" ||
+		len(op.Settings) > 0 ||
 		(e.Opts.ClaimsPrefix != "" && len(op.Claims) > 0) ||
 		e.Opts.ClaimsJSONSetting != ""
 }
@@ -308,6 +326,7 @@ func (e *Executor) identity(op *Operation) pgexec.Identity {
 		Claims:            op.Claims,
 		ClaimsPrefix:      e.Opts.ClaimsPrefix,
 		ClaimsJSONSetting: e.Opts.ClaimsJSONSetting,
+		Settings:          op.Settings,
 	}
 }
 

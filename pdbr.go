@@ -24,6 +24,7 @@ import (
 	"github.com/suprbdev/pdbcore/jwtmint"
 	"github.com/suprbdev/pdbcore/metrics"
 	"github.com/suprbdev/pdbcore/pgexec"
+	"github.com/suprbdev/pdbcore/plugin/loader"
 	"github.com/suprbdev/pdbcore/watch"
 
 	"github.com/suprbdev/pdbr/internal/api"
@@ -74,6 +75,14 @@ type App struct {
 	// readOnly lives on the App so one flag is shared by every runtime the
 	// App builds — flipping it at runtime survives watch-mode swaps.
 	readOnly atomic.Bool
+
+	// plugins are the plugins of plugins.load and pluginsErr what is wrong
+	// with them; pluginSet holds them once started.
+	plugins       *loader.Plugins
+	pluginsErr    error
+	pluginMu      sync.Mutex
+	pluginSet     atomic.Pointer[loader.Set]
+	observePlugin loader.Observer
 }
 
 // Option customizes an App.
@@ -120,6 +129,7 @@ func New(cfg config.Config, opts ...Option) *App {
 		o(a)
 	}
 	a.readOnly.Store(cfg.Server.ReadOnly)
+	a.plugins, a.pluginsErr = readPlugins(cfg)
 	a.metricsErr = a.setupMetrics()
 	return a
 }
@@ -158,7 +168,12 @@ func (a *App) setupMetrics() error {
 		a.metrics = m
 	}
 	var err error
-	a.instr, err = newInstruments(a.metrics)
+	if a.instr, err = newInstruments(a.metrics); err != nil {
+		return err
+	}
+	if len(a.Config.Plugins.Load) > 0 {
+		a.observePlugin, err = a.metrics.RegisterPlugins()
+	}
 	return err
 }
 
@@ -190,7 +205,10 @@ func (a *App) setupContractMetrics() error {
 			a.metrics, a.instr = m, in
 		}
 	}
-	return nil
+	if len(a.Config.Plugins.Load) > 0 {
+		a.observePlugin, err = metrics.RegisterPluginsOn(reg, "pdbr")
+	}
+	return err
 }
 
 // instrumentsFor returns the instruments of contract name: its own with
@@ -298,7 +316,7 @@ func (a *App) WatchReady() <-chan struct{} {
 }
 
 // Close stops any running schema watcher, waits for it to release its
-// connection, then closes the pool. It is idempotent, needs no prior Serve or
+// connection, then stops the loaded plugins and closes the pool. It is idempotent, needs no prior Serve or
 // Handler call, and does not require the context given to them to be
 // cancelled first.
 func (a *App) Close() {
@@ -309,6 +327,7 @@ func (a *App) Close() {
 	for _, stop := range stops {
 		stop()
 	}
+	a.closePlugins()
 	if a.pool != nil {
 		a.pool.Close()
 	}
@@ -334,9 +353,15 @@ func (a *App) LoadCatalog(ctx context.Context) (*introspect.Catalog, error) {
 	return cat, nil
 }
 
-// BuildAPI runs the model pipeline: catalog hooks -> inflection -> default
-// generation -> API hooks -> Build. Warnings are logged as they arise.
+// BuildAPI runs the model pipeline: tags of the loaded plugins -> catalog
+// hooks -> inflection -> default generation -> API hooks -> Build. Warnings
+// are logged as they arise.
 func (a *App) BuildAPI(ctx context.Context, cat *introspect.Catalog) (*api.Built, error) {
+	plugins, err := a.runningPlugins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plugins.ApplyTags(cat)
 	return a.buildAPI(ctx, tableKeys(cat), cat, a.Config.Server.BasePath)
 }
 
@@ -351,6 +376,14 @@ func (a *App) BuildContractAPI(ctx context.Context, cat *introspect.Catalog, nam
 	ct, err := a.Config.Contract(name)
 	if err != nil {
 		return nil, err
+	}
+	plugins, err := a.runningPlugins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(a.Config.Plugins.Load) > 0 {
+		cat = cat.Clone()
+		plugins.ApplyTags(cat)
 	}
 	view, sum, err := ct.Spec().View(cat)
 	if err != nil {
@@ -379,6 +412,12 @@ func tableKeys(cat *introspect.Catalog) map[string]bool {
 // cat once the catalog hooks ran are the hidden tables (api.Options.
 // HiddenTables); it is modified.
 func (a *App) buildAPI(ctx context.Context, introspected map[string]bool, cat *introspect.Catalog, basePath string) (*api.Built, error) {
+	plugins, err := a.runningPlugins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	naming := plugins.Begin(ctx)
+	names := plugin.NewRegistry(append(a.Registry.All(), naming.Plugins()...)...)
 	disabled := a.Config.DisabledPlugins()
 	if err := a.Registry.TransformCatalog(ctx, disabled, cat); err != nil {
 		return nil, fmt.Errorf("catalog hooks: %w", err)
@@ -387,7 +426,7 @@ func (a *App) buildAPI(ctx context.Context, introspected map[string]bool, cat *i
 	for _, t := range cat.Tables {
 		delete(hidden, t.Schema+"."+t.Name)
 	}
-	b := api.New(cat, a.Registry.Inflector(disabled, inflect.Default), api.Options{
+	b := api.New(cat, names.Inflector(disabled, inflect.Default), api.Options{
 		FilterIndexedOnly: a.Config.Filters.IndexedOnly,
 		AllowColumns:      a.Config.Filters.AllowColumns,
 		Functions:         a.Config.Schema.Functions,
@@ -411,7 +450,11 @@ func (a *App) buildAPI(ctx context.Context, introspected map[string]bool, cat *i
 	if err := a.Registry.TransformAPI(ctx, disabled, b); err != nil {
 		return nil, fmt.Errorf("api hooks: %w", err)
 	}
-	return b.Build()
+	built, err := b.Build()
+	if err := naming.Err(); err != nil {
+		return nil, err
+	}
+	return built, err
 }
 
 // Runtime assembles the server runtime for a built API: the compile chain
@@ -419,16 +462,19 @@ func (a *App) buildAPI(ctx context.Context, introspected map[string]bool, cat *i
 // the route handler. The pool may be nil (schema-cache boot without a
 // database): requests then fail with 503, --print-sql still works.
 func (a *App) Runtime(built *api.Built) (*server.Runtime, error) {
-	return server.NewRuntime(built, a.routeHandler(built, a.instr))
+	return server.NewRuntime(built, a.routeHandler(built, a.instr, ""))
 }
 
-func (a *App) routeHandler(built *api.Built, in instruments) *server.Handler {
+func (a *App) routeHandler(built *api.Built, in instruments, contract string) *server.Handler {
 	disabled := a.Config.DisabledPlugins()
 	chain := a.Registry.CompileChain(disabled, compile.New(built).Compile)
 	hooks := a.Registry.RequestHooks(disabled)
 	execHooks := make([]exec.RequestHook, len(hooks))
 	for i, h := range hooks {
 		execHooks[i] = h
+	}
+	if len(a.Config.Plugins.Load) > 0 {
+		execHooks = append(execHooks, loadedRequests{app: a, contract: contract})
 	}
 	var db exec.DB
 	if a.pool != nil {
@@ -500,7 +546,7 @@ func (a *App) CompileSQL(ctx context.Context, r *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return a.routeHandler(built, a.instr).CompileSQL(r)
+	return a.routeHandler(built, a.instr, "").CompileSQL(r)
 }
 
 // Serve runs the HTTP server (and watch mode when enabled) until ctx ends.
@@ -618,7 +664,7 @@ func (a *App) contractRuntime(ctx context.Context, cat *introspect.Catalog, name
 	if err != nil {
 		return nil, nil, err
 	}
-	rt, err := server.NewRuntime(built, a.routeHandler(built, a.instrumentsFor(name)))
+	rt, err := server.NewRuntime(built, a.routeHandler(built, a.instrumentsFor(name), name))
 	if err != nil {
 		return nil, nil, err
 	}

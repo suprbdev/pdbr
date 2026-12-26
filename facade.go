@@ -7,6 +7,7 @@ import (
 	"github.com/suprbdev/pdbcore/confx"
 	coreinflect "github.com/suprbdev/pdbcore/inflect"
 	"github.com/suprbdev/pdbcore/introspect"
+	"github.com/suprbdev/pdbcore/plugin/loader"
 
 	"github.com/suprbdev/pdbr/internal/api"
 	"github.com/suprbdev/pdbr/internal/compile"
@@ -36,7 +37,7 @@ type (
 	TXConfig       = confx.TX
 	WatchConfig    = confx.Watch
 	ErrorsConfig   = confx.Errors
-	PluginsConfig  = confx.Plugins[config.PluginSettings]
+	PluginsConfig  = config.Plugins
 	PluginSettings = config.PluginSettings
 	LogConfig      = confx.Log
 	ContractConfig = confx.Contract
@@ -66,6 +67,9 @@ type (
 	RequestHook    = plugin.RequestHook
 	PluginRegistry = plugin.Registry
 )
+
+// LoadedPlugin describes a plugin of plugins.load (see [App.LoadedPlugins]).
+type LoadedPlugin = loader.Info
 
 // Inflection kinds pdbr asks the naming chain for.
 const (

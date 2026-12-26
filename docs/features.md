@@ -14,6 +14,7 @@ These shipped features are outside the 1.0 compatibility promise: they may chang
 - `@anyelement` and `@anycompatible` polymorphic function resolution: Recent.
 - Watch mode (`watch.enabled`): A development convenience, not a production feature.
 - The Go embedding and plugin API: see [Plugin author guide](plugins.md).
+- Loaded plugins (`plugins.load`): see [Loading plugins at startup](plugins.md#loading-plugins-at-startup).
 
 ## Introspection (pg_catalog — from pdbcore)
 
@@ -332,7 +333,7 @@ These shipped features are outside the 1.0 compatibility promise: they may chang
 - [x] Built-in: `advanced_filters` (150) — relation filters/existence, related order, computed filter/order; settings `relations`, `computed`, `relation_order`, `relations_opt_in`, `computed_opt_in`; `@omit filter|order` / `@filterable` read from the catalog (parity)
 - [x] Built-in: `postgis` (160) — spatial filter params, pseudo-columns, projection args, distance order and `~<col>_st_distance` + `~near`; settings `filters`, `derived`, `ordering`, `projection` (parity) — OpenAPI query params (`~near`, spatial `x-pdbr-filter-ops` from `Built.Extra.FilterOps`, `oneOf [GeoJSON, string]` inputs from `Extra.InputTypes`) rendered by the core generator
 - [x] Built-in: `nested_mutations` (200) — APIHook input schemas, CompileHook multi-CTE, RequestHook `ForceTx`; settings `max_depth`, `max_operations` (parity)
-- [ ] Out-of-process plugins (go-plugin gRPC or wasm) (parity)
+- [x] Plugins loaded at startup (experimental): smart tags, names and a request hook from a directory with an optional sandboxed WebAssembly module — see [Loading plugins at startup](plugins.md#loading-plugins-at-startup) (parity)
 
 ## Ops & delivery
 
