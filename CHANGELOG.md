@@ -25,7 +25,15 @@ becomes the release notes of the next tag.
   `pdbr plugins list` and `pdbr config validate` cover loaded plugins.
 - `pdbr_plugin_calls_total` and `pdbr_plugin_call_duration_seconds`.
 - Problem responses have a `reason` member with the new code `operation_rejected`.
-- Go API: `App.LoadedPlugins`. `exec.Operation.Headers` and `exec.Operation.Settings`: the headers of the request, and transaction-local settings a request hook can add.
+- Go API: `App.LoadedPlugins`. `exec.Operation.Headers` and `exec.Operation.Settings`:
+  the headers of the request, and transaction-local settings a request hook can add.
+
+### Changed
+
+- Go API (experimental): `pdbr.PluginsConfig` is a struct of its own instead of an
+  alias of `confx.Plugins`. Its fields read as before; a program that writes it as a
+  literal sets the embedded `Plugins` and `PluginLoading`, or starts from
+  `pdbr.DefaultConfig()`.
 
 ## [1.7.1] - 2026-12-22
 
