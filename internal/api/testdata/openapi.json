@@ -9521,6 +9521,10 @@
             "type": "object",
             "description": "PostgreSQL error detail (sqlstate, message, detail, hint, table, constraint); present only under errors.detail: dev."
           },
+          "reason": {
+            "type": "string",
+            "description": "Why a plugin refused the request, in its own words; present only with code operation_rejected."
+          },
           "status": {
             "type": "integer"
           },

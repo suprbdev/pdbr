@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/suprbdev/pdbcore/introspect"
 	"github.com/suprbdev/pdbcore/maxprocs"
 	"github.com/suprbdev/pdbcore/memlimit"
+	"github.com/suprbdev/pdbcore/plugin/loader"
 	"github.com/suprbdev/pdbcore/tune"
 
 	"github.com/suprbdev/pdbr"
@@ -375,7 +377,11 @@ func configCmd() *cobra.Command {
 		Use:   "validate",
 		Short: "Validate the effective configuration",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if _, err := loadConfig(cmd); err != nil {
+			cfg, err := loadConfig(cmd)
+			if err != nil {
+				return err
+			}
+			if _, err := newApp(cfg).LoadedPlugins(); err != nil {
 				return err
 			}
 			fmt.Println("configuration is valid")
@@ -458,13 +464,33 @@ func pluginsCmd() *cobra.Command {
 				if disabled[p.Name()] {
 					status = "disabled"
 				}
-				fmt.Printf("%-20s priority=%-4d %-8s hooks: %s\n",
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%-20s priority=%-4d %-8s hooks: %s\n",
 					p.Name(), p.Priority(), status, strings.Join(plugin.Hooks(p), ", "))
+			}
+			loaded, err := app.LoadedPlugins()
+			if err != nil {
+				return err
+			}
+			for _, p := range loaded {
+				status := "enabled"
+				if p.Disabled {
+					status = "disabled"
+				}
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%-20s priority=%-4d %-8s hooks: %s; loaded: version=%s allow=%s sha256=%s\n",
+					p.Name, p.Priority, status, strings.Join(p.Hooks, ", "), strconv.Quote(p.Version), strings.Join(p.Allow, ","), p.SHA256)
 			}
 			return nil
 		},
 	}
 	configFlags(list)
-	cmd.AddCommand(list)
+	inspect := &cobra.Command{
+		Use:   "inspect DIR",
+		Short: "Show what a plugin asks for and the configuration that loads it, without running it",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return loader.Inspect(cmd.OutOrStdout(), args[0])
+		},
+	}
+	cmd.AddCommand(list, inspect)
 	return cmd
 }

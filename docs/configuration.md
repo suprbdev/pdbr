@@ -130,6 +130,14 @@ See [cli.md](cli.md) for details.
 | `watch.channel` | string | `pdbr_ddl` | NOTIFY channel used by the DDL event trigger |
 | `errors.detail` | string | `prod` | `dev` adds full PG detail + `pg` object to problems; `strict` hides even constraint-violation messages |
 | `plugins.disabled` | []string | `[]` | built-in plugins to disable: `smart_comments`, `advanced_filters`, `postgis`, `nested_mutations` (other names are rejected); see [plugins.md](plugins.md) |
+| `plugins.load` | list | `[]` | plugins to [load at startup](plugins.md#loading-plugins-at-startup): entries of `path`, `sha256` (of `plugin.yaml`), `allow` (`tags`, `names`, `request`), and optionally `name`, `priority` (51 to 999) and `settings`; set in the file, not in the environment |
+| `plugins.limits.memory_bytes` | int | `67108864` | memory of one instance of a loaded plugin; the most a plugin can use is this times `instances` |
+| `plugins.limits.call_timeout` | duration | `100ms` | time of one call of a loaded plugin |
+| `plugins.limits.start_timeout` | duration | `5s` | time to start one instance |
+| `plugins.limits.build_timeout` | duration | `10s` | time of all naming calls of one plugin while one API is built |
+| `plugins.limits.instances` | int | `0` | calls a plugin runs at the same time; `0` means `GOMAXPROCS` |
+| `plugins.cache_dir` | string | `""` | directory keeping compiled modules between starts; refused when another user can write to it, since that would let them run code in the server |
+| `plugins.unverified` | bool | `false` | load plugins without checking hashes, for plugin development only; warns at every start |
 | `plugins.settings.advanced_filters.relations` | bool | `true` | relation filters (`rel.col=op.v`, `rel!none.`, `rel!every.`, `rel=exists.`) |
 | `plugins.settings.advanced_filters.computed` | bool | `true` | filtering and ordering on computed columns (follows `schema.functions`) |
 | `plugins.settings.advanced_filters.relation_order` | bool | `true` | ordering by a related column (`order=rel(col).asc`); off when `relations` is |

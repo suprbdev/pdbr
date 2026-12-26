@@ -12,6 +12,19 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Added
+
+- **Plugins loaded at startup** (experimental): `plugins.load` loads plugins from
+  directories, without a custom build. They can add smart tags, change generated
+  names, and refuse requests or add transaction-local settings. Their code is a
+  WebAssembly module that runs in a sandbox, pinned by hash. See
+  [Loading plugins at startup](docs/plugins.md#loading-plugins-at-startup).
+- `pdbr plugins inspect DIR` shows what a plugin asks for and how to load it.
+  `pdbr plugins list` and `pdbr config validate` cover loaded plugins.
+- `pdbr_plugin_calls_total` and `pdbr_plugin_call_duration_seconds`.
+- Problem responses have a `reason` member with the new code `operation_rejected`.
+- Go API: `App.LoadedPlugins`. `exec.Operation.Headers` and `exec.Operation.Settings`: the headers of the request, and transaction-local settings a request hook can add.
+
 ## [1.7.1] - 2026-12-22
 
 ### Fixed

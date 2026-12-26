@@ -97,6 +97,7 @@ body.
 |---|---|---|
 | `invalid_token` | 401 | JWT/headers present but invalid (signature, exp, iss/aud, JWKS miss or unavailable, malformed, a role claim that is not a string; a claim header misspelt, repeated, folding onto another claim, outside `auth.headers.claims` or sent by a peer outside `auth.headers.trusted_proxies`); `WWW-Authenticate: Bearer error="invalid_token"` |
 | `auth_required` | 401 | no credentials and `roles.anonymous` empty (the default in `jwt` and `headers` mode); `WWW-Authenticate: Bearer` |
+| `operation_rejected` | 403 | a [loaded plugin](plugins.md#loading-plugins-at-startup) refused the request; `detail` is the plugin's message and the `reason` member, when present, its own code |
 | `role_not_allowed` | 403 | credential valid, but the resolved role is not in `roles.allowed`, or is `none`, `public`, a `pg_*` role or not `[A-Za-z0-9_]+`, or the request resolves to no role at all; `WWW-Authenticate: Bearer error="insufficient_scope"` |
 
 ### Routing, methods and representations
