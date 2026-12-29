@@ -10707,7 +10707,7 @@
         "name": "addrs",
         "in": "query",
         "required": true,
-        "description": "Argument (_address); required. Structured value as JSON text (spatial: GeoJSON or WKT).",
+        "description": "Argument (_address); required. Use a PostgreSQL array literal such as {a,b}. Double-quote elements containing commas, braces or spaces, as in {\"a,b\",\"{x}\",\"two words\"}.",
         "schema": {
           "type": "string"
         }

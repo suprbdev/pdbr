@@ -12,6 +12,12 @@ becomes the release notes of the next tag.
 
 ## [Unreleased]
 
+### Fixed
+
+- OpenAPI now shows how to pass a PostgreSQL array literal to an RPC
+  query parameter, including how to quote elements containing commas,
+  braces or spaces.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

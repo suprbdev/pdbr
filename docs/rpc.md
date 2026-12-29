@@ -64,7 +64,7 @@ fixture, so `POST` only —, `search_posts(term text) SETOF posts`,
 |---|---|---|
 | numeric / bool / text-like | text, cast by PG | JSON scalar (`int8`/`numeric` number **or** string) |
 | enum | label verbatim | label verbatim |
-| array | `{a,b}` PG literal | JSON array |
+| array | PostgreSQL array literal such as `{a,b}`. Double-quote elements containing commas, braces or spaces, as in `{"a,b","{x}","two words"}`. | JSON array |
 | composite | JSON text | JSON object → `jsonb_populate_record(NULL::type, $n::jsonb)`; composite arrays → one jsonb array parameter populated element-wise (`jsonb_array_elements` + `jsonb_populate_record`, `null` elements kept, order kept) |
 | table row type / array of rows | JSON text | JSON object (array of objects and `null`s) keyed by the table's readable columns — see [row arguments](#table-valued-row-arguments) |
 | `json`/`jsonb` | JSON text | any JSON value |

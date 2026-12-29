@@ -1004,8 +1004,8 @@ func (b *Builder) pathParams(r *Resource, cols []string) []*Parameter {
 }
 
 // argParam documents one function argument as a GET query parameter:
-// scalars keep their type, structured values (composites, arrays, json,
-// GeoJSON) travel as JSON text, hstore as its literal text.
+// scalars keep their type, arrays and hstore use PostgreSQL literals,
+// and rowArgParam supplies the JSON form for table rows and their arrays.
 func (b *Builder) argParam(a introspect.FuncArg) *Parameter {
 	col := ArgColumn(b.Catalog, a)
 	if a.Variadic() {
@@ -1014,6 +1014,9 @@ func (b *Builder) argParam(a introspect.FuncArg) *Parameter {
 	s := b.colTypeSchema(col)
 	desc := "Argument (" + a.PGType + ")" + argDefaultProse(a)
 	switch {
+	case col.IsArray:
+		s = &Schema{Type: "string"}
+		desc += ` Use a PostgreSQL array literal such as {a,b}. Double-quote elements containing commas, braces or spaces, as in {"a,b","{x}","two words"}.`
 	case s.Type == "object":
 		s = &Schema{Type: "string"}
 		desc += " As literal text (hstore: a=>1, b=>2)."
@@ -1079,8 +1082,8 @@ func argDefaultProse(a introspect.FuncArg) string {
 }
 
 // domainByRef returns the domain whose component a $ref names, or nil;
-// only a domain over a scalar base type qualifies, an array-valued one
-// travels as JSON text like other arrays.
+// only a domain over a scalar base type qualifies. Array-valued domains
+// use PostgreSQL array literals like other arrays.
 func (b *Builder) domainByRef(ref string) *Domain {
 	name := strings.TrimPrefix(ref, "#/components/schemas/")
 	for _, d := range b.Domains {

@@ -231,6 +231,26 @@ func TestOpenAPIRowPaths(t *testing.T) {
 	}
 }
 
+func TestOpenAPIRPCArrayArgument(t *testing.T) {
+	cat := testutil.FixtureCatalog()
+	cat.Functions = append(cat.Functions, &introspect.Function{
+		Schema: "public", Name: "find", ReturnType: "text", ReturnTypeSchema: "pg_catalog", Volatility: introspect.VolatilityStable,
+		Args: []introspect.FuncArg{
+			{Name: "tags", PGType: "_text", TypeSchema: "pg_catalog", HasDefault: true, Default: "NULL::text[]"},
+		},
+	})
+	find := build(t, cat, defaultOptions()).OpenAPI.Paths["/rpc/find"]
+	tags := paramByName(find.Get.Parameters, "tags")
+	if tags == nil || tags.Required || tags.Schema.Type != "string" || strings.Contains(tags.Description, "JSON") {
+		t.Fatalf("tags = %+v", tags)
+	}
+	for _, want := range []string{"default NULL::text[]", "PostgreSQL array literal", "{a,b}", `{"a,b","{x}","two words"}`} {
+		if !strings.Contains(tags.Description, want) {
+			t.Errorf("tags description %q lacks %q", tags.Description, want)
+		}
+	}
+}
+
 func TestOpenAPIRPCDefaultsAndVariadic(t *testing.T) {
 	cat := testutil.FixtureCatalog()
 	cat.Functions = append(cat.Functions, &introspect.Function{
@@ -251,6 +271,9 @@ func TestOpenAPIRPCDefaultsAndVariadic(t *testing.T) {
 	}
 	if !nums.Required || nums.Schema.Type != "array" || nums.Schema.Items.Type != "integer" || nums.Explode == nil || !*nums.Explode {
 		t.Errorf("nums = %+v", nums)
+	}
+	if strings.Contains(nums.Description, "array literal") || !strings.Contains(nums.Description, "repeat the parameter") {
+		t.Errorf("variadic description = %q", nums.Description)
 	}
 	bs := sa.Post.RequestBody.Content["application/json"].Schema
 	if !reflect.DeepEqual(bs.Required, []string{"nums"}) || !strings.Contains(bs.Properties["base"].Description, "default 0") || bs.Properties["nums"].Items == nil {

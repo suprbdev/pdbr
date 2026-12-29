@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -1073,6 +1074,11 @@ func TestRPC(t *testing.T) {
 	p = mustParse(t, b, "/api/rpc/word_lengths?words={a,bb}")
 	if !reflect.DeepEqual(p.Body.Object["words"], []any{"a", "bb"}) {
 		t.Fatalf("words = %#v", p.Body.Object["words"])
+	}
+	// The quoted example in the OpenAPI query parameter description.
+	p = mustParse(t, b, "/api/rpc/word_lengths?words="+url.QueryEscape(`{"a,b","{x}","two words"}`))
+	if !reflect.DeepEqual(p.Body.Object["words"], []any{"a,b", "{x}", "two words"}) {
+		t.Fatalf("quoted words = %#v", p.Body.Object["words"])
 	}
 	for u, code := range map[string]string{
 		"/api/rpc/add_numbers?c=1":                 CodeUnknownArgument,
